@@ -1,0 +1,162 @@
+/**
+ * 視幅拡大訓練 Expo Router エントリポイント（機能 4 / Sprint 6）。
+ */
+
+import { router } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+
+import { SAMPLE_TEXTS, DEFAULT_SAMPLE_ID, type SampleText } from '@/data/texts/samples';
+import { PeripheralRunnerView } from '@/modules/reading/peripheral/PeripheralRunnerView';
+import { PeripheralSetupView } from '@/modules/reading/peripheral/PeripheralSetupView';
+import type { PeripheralWidth } from '@/modules/reading/peripheral/engine';
+import { chunkJapanese } from '@/modules/reading/rsvp/chunker';
+import { recordSession, type Session } from '@/modules/reading/sessions';
+import {
+  DEFAULT_READING_SETTINGS,
+  loadReadingSettings,
+  saveReadingSettings,
+  type ReadingSettings,
+} from '@/modules/reading/settings';
+import { SummaryView } from '@/modules/reading/summary';
+import { getDefaultAudioBackend } from '@/platform/audio';
+import { getDefaultStorageAdapter } from '@/platform/storage';
+
+type Phase = 'setup' | 'running' | 'summary';
+
+interface RunSummary {
+  avgCpm: number;
+  durationMs: number;
+  aborted: boolean;
+}
+
+export default function PeripheralScreen(): React.ReactElement {
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [sampleId, setSampleId] = useState<string>(DEFAULT_SAMPLE_ID);
+  const [width, setWidth] = useState<PeripheralWidth>(2);
+  const [settings, setSettings] = useState<ReadingSettings>(DEFAULT_READING_SETTINGS);
+  const [hydrated, setHydrated] = useState(false);
+  const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [recorded, setRecorded] = useState(false);
+  const [sessionId, setSessionId] = useState<string>(() => `peripheral-${Date.now()}`);
+  const [startedAt, setStartedAt] = useState<string>(() => new Date().toISOString());
+
+  const storage = useMemo(() => getDefaultStorageAdapter(), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const loaded = await loadReadingSettings(storage);
+      if (!cancelled) {
+        setSettings(loaded);
+        setHydrated(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storage]);
+
+  const updateSettings = (next: ReadingSettings): void => {
+    setSettings(next);
+    if (hydrated) {
+      void saveReadingSettings(storage, next);
+    }
+  };
+
+  const sample: SampleText =
+    SAMPLE_TEXTS.find((t) => t.id === sampleId) ?? SAMPLE_TEXTS[0]!;
+
+  const chunks = useMemo(() => chunkJapanese(sample.body), [sample]);
+
+  const goSetup = (): void => {
+    setRunSummary(null);
+    setRecorded(false);
+    setSessionId(`peripheral-${Date.now()}`);
+    setPhase('setup');
+  };
+
+  const goRunning = (): void => {
+    if (settings.metronome.enabled) {
+      void getDefaultAudioBackend().prime();
+    }
+    setStartedAt(new Date().toISOString());
+    setPhase('running');
+  };
+
+  const handleRunDone = (s: RunSummary): void => {
+    setRunSummary(s);
+    setPhase('summary');
+  };
+
+  // セッション記録（機能 15）
+  useEffect(() => {
+    if (phase !== 'summary' || recorded) return;
+    const session: Session = {
+      id: sessionId,
+      startedAt,
+      endedAt: new Date().toISOString(),
+      methods: ['peripheral'],
+      avgCpm: runSummary?.avgCpm ?? settings.cpm,
+      wordsEncountered: 0,
+      responses: { known: 0, unknown: 0, unseen: 0 },
+    };
+    void recordSession(storage, session).then(() => setRecorded(true));
+  }, [phase, recorded, sessionId, startedAt, runSummary, settings.cpm, storage]);
+
+  const goHome = (): void => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/' as never);
+    }
+  };
+
+  switch (phase) {
+    case 'setup':
+      return (
+        <PeripheralSetupView
+          selectedSampleId={sampleId}
+          onChangeSample={setSampleId}
+          width={width}
+          onChangeWidth={setWidth}
+          settings={settings}
+          onChangeSettings={updateSettings}
+          onStart={goRunning}
+          onBack={goHome}
+        />
+      );
+    case 'running':
+      return (
+        <PeripheralRunnerView
+          chunks={chunks}
+          cpm={settings.cpm}
+          width={width}
+          metronome={settings.metronome}
+          onMetronomeChange={(m) => updateSettings({ ...settings, metronome: m })}
+          onAbort={() =>
+            handleRunDone({
+              avgCpm: settings.cpm,
+              durationMs: 0,
+              aborted: true,
+            })
+          }
+          onCompleted={(s) => handleRunDone({ ...s, aborted: false })}
+        />
+      );
+    case 'summary':
+      return (
+        <SummaryView
+          title="視幅拡大 完了"
+          subtitle={`視幅 ${width} 文節`}
+          avgCpm={runSummary?.avgCpm ?? settings.cpm}
+          durationMs={runSummary?.durationMs ?? 0}
+          encounteredWords={[]}
+          responses={[]}
+          sampleTitle={sample.title}
+          sampleAuthor={sample.author}
+          onAgain={goSetup}
+          onHome={goHome}
+        />
+      );
+  }
+}

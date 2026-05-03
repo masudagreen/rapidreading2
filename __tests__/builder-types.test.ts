@@ -1,0 +1,115 @@
+/**
+ * SessionBuilder の純粋関数テスト（Sprint 7 / 機能 12）。
+ */
+
+import {
+  makeStepFromCatalog,
+  METHOD_CATALOG,
+  moveStep,
+  removeStep,
+  toCustomPreset,
+  totalBuilderDuration,
+  type BuilderStep,
+} from '@/modules/reading/builder';
+
+describe('METHOD_CATALOG', () => {
+  test('5 つの手法が登録されている', () => {
+    expect(METHOD_CATALOG.length).toBe(5);
+    const methods = METHOD_CATALOG.map((e) => e.method);
+    expect(methods).toEqual(
+      expect.arrayContaining(['rsvp', 'chunk', 'meta', 'tachist', 'eye']),
+    );
+  });
+
+  test('全エントリに label / emoji / description / defaultDurationSec が定義', () => {
+    for (const e of METHOD_CATALOG) {
+      expect(typeof e.label).toBe('string');
+      expect(e.label.length).toBeGreaterThan(0);
+      expect(typeof e.emoji).toBe('string');
+      expect(typeof e.description).toBe('string');
+      expect(e.defaultDurationSec).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('makeStepFromCatalog', () => {
+  test('uid / method / durationSec / params がコピーされる', () => {
+    const entry = METHOD_CATALOG[0]!;
+    const step = makeStepFromCatalog(entry);
+    expect(typeof step.uid).toBe('string');
+    expect(step.uid.length).toBeGreaterThan(0);
+    expect(step.method).toBe(entry.method);
+    expect(step.durationSec).toBe(entry.defaultDurationSec);
+    expect(step.params).toEqual(entry.defaultParams);
+  });
+
+  test('uid は呼び出すたび異なる', () => {
+    const a = makeStepFromCatalog(METHOD_CATALOG[0]!);
+    const b = makeStepFromCatalog(METHOD_CATALOG[0]!);
+    expect(a.uid).not.toBe(b.uid);
+  });
+});
+
+describe('moveStep', () => {
+  test('上に移動', () => {
+    const arr = [1, 2, 3, 4];
+    expect(moveStep(arr, 2, 0)).toEqual([3, 1, 2, 4]);
+  });
+
+  test('下に移動', () => {
+    const arr = [1, 2, 3, 4];
+    expect(moveStep(arr, 1, 3)).toEqual([1, 3, 4, 2]);
+  });
+
+  test('範囲外 from は元の配列を返す', () => {
+    const arr = [1, 2, 3];
+    expect(moveStep(arr, 5, 0)).toEqual([1, 2, 3]);
+  });
+
+  test('to が範囲外なら端にクランプ', () => {
+    const arr = [1, 2, 3];
+    expect(moveStep(arr, 0, 99)).toEqual([2, 3, 1]);
+    expect(moveStep(arr, 2, -5)).toEqual([3, 1, 2]);
+  });
+});
+
+describe('removeStep', () => {
+  test('指定 idx を取り除く', () => {
+    expect(removeStep([1, 2, 3, 4], 1)).toEqual([1, 3, 4]);
+  });
+
+  test('範囲外 idx は元の配列', () => {
+    expect(removeStep([1, 2, 3], 99)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('totalBuilderDuration', () => {
+  test('合計秒数', () => {
+    const steps: BuilderStep[] = [
+      makeStepFromCatalog(METHOD_CATALOG[0]!),
+      makeStepFromCatalog(METHOD_CATALOG[1]!),
+    ];
+    expect(totalBuilderDuration(steps)).toBe(
+      METHOD_CATALOG[0]!.defaultDurationSec + METHOD_CATALOG[1]!.defaultDurationSec,
+    );
+  });
+
+  test('空配列は 0', () => {
+    expect(totalBuilderDuration([])).toBe(0);
+  });
+});
+
+describe('toCustomPreset', () => {
+  test('Preset 形式に変換、id は custom-* で始まる', () => {
+    const steps: BuilderStep[] = [
+      makeStepFromCatalog(METHOD_CATALOG[0]!),
+      makeStepFromCatalog(METHOD_CATALOG[2]!),
+    ];
+    const preset = toCustomPreset(steps);
+    expect(preset.id).toMatch(/^custom-/);
+    expect(preset.label).toBe('自由組み立て');
+    expect(preset.steps.length).toBe(2);
+    expect(preset.steps[0]?.method).toBe(steps[0]!.method);
+    expect(preset.steps[1]?.method).toBe(steps[1]!.method);
+  });
+});

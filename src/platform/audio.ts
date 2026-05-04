@@ -1,10 +1,11 @@
 /**
  * プラットフォーム別の音声再生バックエンド（メトロノームのクリック音用）。
  *
- * Sprint 3：Web のみ動作（Web Audio API）。Native は Sprint 8 で expo-av 化。
+ * - Web：Web Audio API（OscillatorNode）でクリック音を生成。
+ * - Native (iOS / Android)：expo-audio で `assets/click.wav` を再生。
  *
  * 設計：
- * - `AudioBackend` インターフェースを定義し、Web では Web Audio、Native では Noop で返す。
+ * - `AudioBackend` インターフェースを定義し、Platform によって実装を切替。
  * - ユーザー操作起点で初期化する必要があるため、`prime()` を最初のジェスチャ内で呼ぶ。
  * - 連続呼び出しに耐える（`click()` を繰り返し呼んでも GC を起こさない）。
  */
@@ -109,20 +110,98 @@ class WebAudioBackend implements AudioBackend {
   }
 }
 
+/**
+ * Native (iOS / Android) 用バックエンド。expo-audio で短い WAV を再生する。
+ *
+ * - prime() で AudioPlayer を 1 度だけ生成し、setAudioModeAsync で
+ *   mixWithOthers（他アプリの音楽と共存）+ playsInSilentMode（iOS の
+ *   サイレントスイッチでも鳴らす）を設定。
+ * - click(volume) は volume をセット → seekTo(0) → play() で連打する。
+ * - require('expo-audio') と require('../../assets/click.wav') は
+ *   ネイティブ環境でのみ評価する（web で expo-audio を読まないように
+ *   try/catch で囲む）。
+ */
+class NativeAudioBackend implements AudioBackend {
+  private player: NativeAudioPlayer | null = null;
+  private primed = false;
+
+  async prime(): Promise<void> {
+    if (this.primed) return;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const expoAudio: typeof import('expo-audio') = require('expo-audio');
+      await expoAudio.setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        shouldRouteThroughEarpiece: false,
+        interruptionMode: 'mixWithOthers',
+      });
+      await expoAudio.setIsAudioActiveAsync(true);
+      // metro が require 経由で .wav を解決する。
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const source = require('../../assets/click.wav');
+      this.player = expoAudio.createAudioPlayer(source);
+      this.primed = true;
+    } catch {
+      this.player = null;
+      this.primed = false;
+    }
+  }
+
+  click(volume: number): void {
+    const p = this.player;
+    if (!p || !this.primed) return;
+    try {
+      const v = Math.max(0, Math.min(1, volume));
+      p.volume = v;
+      // 連打用にカーソルを先頭に戻してから play。
+      // seekTo は Promise を返すが await せずに play() を呼ぶ（音声エンジンが
+      // 内部で順序保証する）。
+      void p.seekTo(0);
+      p.play();
+    } catch {
+      // silent fail
+    }
+  }
+
+  stop(): void {
+    const p = this.player;
+    this.player = null;
+    this.primed = false;
+    try {
+      p?.pause();
+    } catch {
+      // ignore
+    }
+  }
+
+  isAvailable(): boolean {
+    return true;
+  }
+}
+
+interface NativeAudioPlayer {
+  volume: number;
+  play: () => void;
+  pause: () => void;
+  seekTo: (seconds: number) => Promise<void>;
+}
+
 let cached: AudioBackend | null = null;
 
 /**
  * プラットフォーム既定の AudioBackend を返す。
  *
  * - Web：Web Audio API
- * - iOS / Android：Noop（Sprint 8 で expo-av 化）
+ * - iOS / Android：expo-audio
  */
 export function getDefaultAudioBackend(): AudioBackend {
   if (cached) return cached;
   if (Platform.OS === 'web') {
     cached = new WebAudioBackend();
   } else {
-    cached = new NoopAudioBackend();
+    cached = new NativeAudioBackend();
   }
   return cached;
 }
@@ -132,4 +211,4 @@ export function setDefaultAudioBackend(backend: AudioBackend): void {
   cached = backend;
 }
 
-export { WebAudioBackend };
+export { NativeAudioBackend, WebAudioBackend };

@@ -130,20 +130,35 @@ class NativeAudioBackend implements AudioBackend {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const expoAudio: typeof import('expo-audio') = require('expo-audio');
-      await expoAudio.setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
+      // Android 版 expo-audio 1.1.1 は `interruptionMode` の String → Enum
+      // 変換が壊れており、渡すと setAudioModeAsync 全体が reject される
+      // （プレイヤー作成不可 → 無音）。Android では既定の null で問題ない
+      // ので、interruptionMode と iOS 専用フィールドは Platform.OS === 'ios'
+      // のときだけ送る。
+      const baseMode: Parameters<typeof expoAudio.setAudioModeAsync>[0] = {
         shouldPlayInBackground: false,
-        shouldRouteThroughEarpiece: false,
-        interruptionMode: 'mixWithOthers',
-      });
+      };
+      const mode =
+        Platform.OS === 'ios'
+          ? {
+              ...baseMode,
+              allowsRecording: false,
+              playsInSilentMode: true,
+              shouldRouteThroughEarpiece: false,
+              interruptionMode: 'mixWithOthers' as const,
+            }
+          : baseMode;
+      await expoAudio.setAudioModeAsync(mode);
       await expoAudio.setIsAudioActiveAsync(true);
       // metro が require 経由で .wav を解決する。
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const source = require('../../assets/click.wav');
       this.player = expoAudio.createAudioPlayer(source);
       this.primed = true;
-    } catch {
+    } catch (e) {
+      // 失敗時は silent fail にせず警告を出す（Android で expo-audio が
+      // dev client にビルドされていないケース等を発見できるように）。
+      console.warn('[audio] NativeAudioBackend.prime failed:', e);
       this.player = null;
       this.primed = false;
     }
@@ -155,13 +170,16 @@ class NativeAudioBackend implements AudioBackend {
     try {
       const v = Math.max(0, Math.min(1, volume));
       p.volume = v;
-      // 連打用にカーソルを先頭に戻してから play。
-      // seekTo は Promise を返すが await せずに play() を呼ぶ（音声エンジンが
-      // 内部で順序保証する）。
-      void p.seekTo(0);
-      p.play();
-    } catch {
-      // silent fail
+      // Android では seekTo は AsyncFunction / play は同期 Function で
+      // メインスレッドへの dispatch 経路が異なり、順序保証がない。
+      // STATE_ENDED から再生したいので seekTo の完了後に play() を呼ぶ。
+      p.seekTo(0)
+        .then(() => p.play())
+        .catch((err) => {
+          console.warn('[audio] click seek/play failed:', err);
+        });
+    } catch (e) {
+      console.warn('[audio] click failed:', e);
     }
   }
 

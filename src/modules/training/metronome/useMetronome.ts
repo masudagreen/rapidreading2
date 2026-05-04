@@ -48,10 +48,20 @@ export function useMetronome(args: UseMetronomeArgs): UseMetronomeResult {
   activeRef.current = active;
 
   // 拍タイマー
+  //
+  // Drift-compensating timer: 「前回からの相対時間」で setTimeout を再帰させると、
+  // setTimeout 自体のジッタ（数ms〜数十ms）が累積して数秒で目立つズレになる。
+  // ここでは absolute time（startedAt + n * interval）で次の拍を予約することで
+  // setTimeout のジッタと一時的な JS スレッド遅延を毎拍ごとに吸収する。
   useEffect(() => {
     if (!active || !settings.enabled) return undefined;
     let timerId: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+
+    const interval = intervalMs(settings.bpm);
+    const startedAt = Date.now();
+    // 初回 click を即時（n=0）で鳴らすので、次の予約は n=1 から。
+    let beatIndex = 1;
 
     const tick = (): void => {
       if (cancelled) return;
@@ -59,13 +69,23 @@ export function useMetronome(args: UseMetronomeArgs): UseMetronomeResult {
       if (activeRef.current && cur.enabled) {
         backendRef.current.click(volumeToGain(cur.volume));
       }
-      const ms = intervalMs(settingsRef.current.bpm);
-      timerId = setTimeout(tick, ms);
+      beatIndex += 1;
+      const now = Date.now();
+      let target = startedAt + beatIndex * interval;
+      // 1 拍以上遅れている場合（バックグラウンド復帰直後など）は
+      // 過去の拍をまとめて鳴らさず、最も近い未来の拍までスキップする。
+      while (target - now < -interval / 2) {
+        beatIndex += 1;
+        target = startedAt + beatIndex * interval;
+      }
+      const delay = Math.max(0, target - now);
+      timerId = setTimeout(tick, delay);
     };
 
     // 初期 click は即時（ユーザー期待に合わせる）。
     backendRef.current.click(volumeToGain(settings.volume));
-    timerId = setTimeout(tick, intervalMs(settings.bpm));
+    const firstTarget = startedAt + interval;
+    timerId = setTimeout(tick, Math.max(0, firstTarget - Date.now()));
 
     return () => {
       cancelled = true;

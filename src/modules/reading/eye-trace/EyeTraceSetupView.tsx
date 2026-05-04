@@ -19,9 +19,9 @@ import {
   Card,
   SafeAreaContainer,
   SegmentedControl,
+  TargetModeSelector,
   ToggleSwitch,
-  VocabKindSelector,
-  type VocabKindValue,
+  type TargetMode,
 } from '@/components';
 import {
   clampBpm,
@@ -40,12 +40,17 @@ import { EYE_TRACE_PATTERNS, patternLabel } from './patterns';
 export interface EyeTraceSetupViewProps {
   totalLaps: number;
   onChangeTotalLaps: (n: number) => void;
-  vocabKind: VocabKindValue;
-  onChangeVocabKind: (kind: VocabKindValue) => void;
-  /** 中断時のレビュー有無（既定 true）。 */
+  /**
+   * v1.2: ターゲット種別（眼筋と揃え）。
+   * - mark：● を表示、語彙レビューなし
+   * - word / idiom：英単語・英熟語を表示
+   */
+  targetMode: TargetMode;
+  onChangeTargetMode: (m: TargetMode) => void;
+  /** 中断時のレビュー有無（既定 true）。targetMode='mark' では無効化。 */
   reviewOnAbort: boolean;
   onChangeReviewOnAbort: (v: boolean) => void;
-  /** 速度倍率（1〜6、既定 2）。 */
+  /** 速度倍率（1〜4、既定 2）。 */
   speedScale: number;
   onChangeSpeedScale: (v: number) => void;
   settings: ReadingSettings;
@@ -64,10 +69,10 @@ const LAP_OPTIONS = [
 
 const SPEED_OPTIONS = [
   { value: '1', label: '1×', accessibilityLabel: '1 倍速、ゆっくり' },
+  { value: '1.5', label: '1.5×', accessibilityLabel: '1.5 倍速' },
   { value: '2', label: '2×', accessibilityLabel: '2 倍速、標準' },
   { value: '3', label: '3×', accessibilityLabel: '3 倍速' },
-  { value: '4', label: '4×', accessibilityLabel: '4 倍速' },
-  { value: '6', label: '6×', accessibilityLabel: '6 倍速、最速' },
+  { value: '4', label: '4×', accessibilityLabel: '4 倍速、最速' },
 ];
 
 const VOLUME_OPTIONS: { value: MetronomeVolume; label: string }[] = [
@@ -82,8 +87,8 @@ export function EyeTraceSetupView(
   const {
     totalLaps,
     onChangeTotalLaps,
-    vocabKind,
-    onChangeVocabKind,
+    targetMode,
+    onChangeTargetMode,
     reviewOnAbort,
     onChangeReviewOnAbort,
     speedScale,
@@ -96,6 +101,7 @@ export function EyeTraceSetupView(
   } = props;
   const { theme } = useTheme();
   const [patternsOpen, setPatternsOpen] = useState(false);
+  const isMark = targetMode === 'mark';
 
   const updateMetronome = (patch: Partial<MetronomeSettings>): void => {
     onChangeSettings({
@@ -127,7 +133,9 @@ export function EyeTraceSetupView(
             lineHeight: theme.typography.body.lineHeight,
           }}
         >
-          高速に動くターゲットを目で追いながら、英単語と熟語を瞬間認知する訓練です。
+          {isMark
+            ? '高速に動くターゲットを目で追って、追視能力を鍛える訓練です。'
+            : '高速に動くターゲットを目で追いながら、英単語と熟語を瞬間認知する訓練です。'}
         </Text>
 
         {/* 周回数 */}
@@ -165,26 +173,33 @@ export function EyeTraceSetupView(
             marginTop: 4,
           }}
         >
-          標準 2×。慣れてきたら 3〜6× で負荷を上げられます。
+          標準 2×。慣れてきたら 1.5〜4× で負荷を調整できます。
         </Text>
 
-        {/* 出題対象 */}
-        <SectionLabel title="出題対象" />
-        <VocabKindSelector
-          testID="trace-vocab-kind"
-          value={vocabKind}
-          onChange={onChangeVocabKind}
-          helperText={
-            vocabKind === 'any'
-              ? '両方を出題対象にします。'
-              : vocabKind === 'word'
-                ? '単語のみを出題対象にします。'
-                : '熟語のみを出題対象にします。'
-          }
+        {/* ターゲット種類（v1.2：眼筋と揃えて mark / word / idiom） */}
+        <SectionLabel title="ターゲット種類" />
+        <TargetModeSelector
+          testID="trace-target-mode"
+          value={targetMode}
+          onChange={onChangeTargetMode}
         />
+        <Text
+          testID="trace-target-mode-helper"
+          accessibilityLiveRegion="polite"
+          style={{
+            color: theme.colors.fg.muted,
+            fontSize: theme.typography.caption.size,
+            lineHeight: theme.typography.caption.lineHeight,
+            marginTop: 4,
+          }}
+        >
+          {isMark
+            ? 'マークモードでは語彙レビューは表示されません。'
+            : '英単語/熟語モードでは訓練後にレビュー画面が出ます。'}
+        </Text>
 
-        {/* TOEIC レベル（既存設定の表示のみ） */}
-        {toeicLevelLabel ? (
+        {/* TOEIC レベル（既存設定の表示のみ。mark モードでは vocab を使わないので非表示） */}
+        {!isMark && toeicLevelLabel ? (
           <>
             <SectionLabel title="TOEIC レベル" />
             <Card>
@@ -286,40 +301,44 @@ export function EyeTraceSetupView(
           ) : null}
         </Card>
 
-        {/* 中断時のレビュー */}
-        <SectionLabel title="中断時のレビュー" />
-        <Card>
-          <View style={styles.toggleRow}>
-            <View style={{ flex: 1, paddingRight: theme.spacing.md }}>
-              <Text
-                style={{
-                  color: theme.colors.fg.primary,
-                  fontSize: theme.typography.body.size,
-                  lineHeight: theme.typography.body.lineHeight,
-                  fontWeight: '500',
-                }}
-              >
-                中断時もレビュー
-              </Text>
-              <Text
-                style={{
-                  color: theme.colors.fg.muted,
-                  fontSize: theme.typography.caption.size,
-                  lineHeight: theme.typography.caption.lineHeight,
-                  marginTop: 2,
-                }}
-              >
-                中断時に出題済みの単語をレビューしてからホームへ戻ります。
-              </Text>
-            </View>
-            <ToggleSwitch
-              testID="trace-review-on-abort-toggle"
-              value={reviewOnAbort}
-              onChange={onChangeReviewOnAbort}
-              accessibilityLabel={`中断時のレビュー ${reviewOnAbort ? 'ON' : 'OFF'}`}
-            />
-          </View>
-        </Card>
+        {/* 中断時のレビュー（mark モードではレビュー自体無いため非表示） */}
+        {isMark ? null : (
+          <>
+            <SectionLabel title="中断時のレビュー" />
+            <Card>
+              <View style={styles.toggleRow}>
+                <View style={{ flex: 1, paddingRight: theme.spacing.md }}>
+                  <Text
+                    style={{
+                      color: theme.colors.fg.primary,
+                      fontSize: theme.typography.body.size,
+                      lineHeight: theme.typography.body.lineHeight,
+                      fontWeight: '500',
+                    }}
+                  >
+                    中断時もレビュー
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.colors.fg.muted,
+                      fontSize: theme.typography.caption.size,
+                      lineHeight: theme.typography.caption.lineHeight,
+                      marginTop: 2,
+                    }}
+                  >
+                    中断時に出題済みの単語をレビューしてからホームへ戻ります。
+                  </Text>
+                </View>
+                <ToggleSwitch
+                  testID="trace-review-on-abort-toggle"
+                  value={reviewOnAbort}
+                  onChange={onChangeReviewOnAbort}
+                  accessibilityLabel={`中断時のレビュー ${reviewOnAbort ? 'ON' : 'OFF'}`}
+                />
+              </View>
+            </Card>
+          </>
+        )}
 
         {/* パターン Disclosure */}
         <Pressable
@@ -409,17 +428,17 @@ export function EyeTraceSetupView(
           size="lg"
           fullWidth
           onPress={onStart}
-          accessibilityHint={`周回数 ${totalLaps}、${vocabKindLabel(vocabKind)}で訓練を開始`}
+          accessibilityHint={`周回数 ${totalLaps}、${targetModeLabel(targetMode)}で訓練を開始`}
         />
       </ScrollView>
     </SafeAreaContainer>
   );
 }
 
-function vocabKindLabel(v: VocabKindValue): string {
-  if (v === 'word') return '単語のみ';
-  if (v === 'idiom') return '熟語のみ';
-  return '単語と熟語の両方';
+function targetModeLabel(m: TargetMode): string {
+  if (m === 'mark') return 'マーク';
+  if (m === 'word') return '英単語';
+  return '英熟語';
 }
 
 function SectionLabel({ title }: { title: string }): React.ReactElement {

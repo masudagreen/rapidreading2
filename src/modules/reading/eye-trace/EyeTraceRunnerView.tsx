@@ -14,7 +14,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button, IconButton, SafeAreaContainer } from '@/components';
+import { Button, IconButton, SafeAreaContainer, type TargetMode } from '@/components';
 import {
   toggleEnabled,
   type MetronomeSettings,
@@ -39,17 +39,24 @@ import { patternLabel, pointAt, type EyeTracePattern } from './patterns';
 
 export interface EyeTraceRunnerViewProps {
   totalLaps: number;
-  /** 出題対象単語（事前に vocabulary.getWordsBatch で取得済み）。 */
+  /** 出題対象単語（事前に vocabulary.getWordsBatch で取得済み）。targetMode='mark' 時は無視可。 */
   words: readonly Word[];
   metronome: MetronomeSettings;
   onMetronomeChange?: (next: MetronomeSettings) => void;
   /** reduce-motion 配慮：true で速度 50%（system.md 6.4）。speedScale 指定時は 0.5 倍を掛ける。 */
   reduceMotion?: boolean;
   /**
-   * 速度倍率（既定 2.0）。1〜6 の範囲。
+   * 速度倍率（既定 2.0）。1〜4 の範囲。
    * pointAt の elapsedMs に掛けるため大きいほど速い。reduceMotion 併用時は 0.5 倍される。
    */
   speedScale?: number;
+  /**
+   * v1.2: ターゲット種別。
+   * - mark：● を表示（眼筋のマークモードと同等。語彙レビューなし）
+   * - word / idiom：英単語・英熟語をターゲットに表示
+   * 既定: 'word'。
+   */
+  targetMode?: TargetMode;
   onAbort: (summary: {
     durationMs: number;
     encounteredWordIds: string[];
@@ -62,14 +69,16 @@ export interface EyeTraceRunnerViewProps {
 
 const TARGET_WIDTH = 240;
 const TARGET_HEIGHT = 56;
+/** mark モード時のドット直径（眼筋と揃える）。 */
+const MARK_DIAMETER = 24;
 /** 訓練エリアの横方向内側パディング比率（240px ターゲットを overflow:hidden で受ける前提）。 */
 const FIELD_RATIO_X = 0.4;
 /** ターゲットが端に達するときに残す安全マージン。 */
 const FIELD_SAFE_MARGIN = 8;
 /** 速度倍率の標準値（v1.2: 旧 1.0 → 2.0）。 */
 export const DEFAULT_TRACE_SPEED_SCALE = 2;
-/** 速度倍率の上限（標準 × 3）。 */
-export const MAX_TRACE_SPEED_SCALE = 6;
+/** 速度倍率の上限。 */
+export const MAX_TRACE_SPEED_SCALE = 4;
 /** 速度倍率の下限（旧来の通常速度）。 */
 export const MIN_TRACE_SPEED_SCALE = 1;
 /** 完了演出後にコールバックを呼ぶまでの待ち時間。 */
@@ -90,9 +99,11 @@ export function EyeTraceRunnerView(
     onMetronomeChange,
     reduceMotion = false,
     speedScale = DEFAULT_TRACE_SPEED_SCALE,
+    targetMode = 'word',
     onAbort,
     onCompleted,
   } = props;
+  const isMark = targetMode === 'mark';
   const { theme } = useTheme();
 
   const startedAtRef = useRef<number>(nowMs());
@@ -270,13 +281,14 @@ export function EyeTraceRunnerView(
   // 注意：left/top で動かすと毎フレーム CSS layout が走り subpixel 位置でフォントが滲む。
   // 代わりに transform: translateX/Y を使い、整数値に丸めて GPU compositing layer に乗せる。
   // 縦は画面ギリギリまで使う（ターゲット高さの半分 + 安全マージンだけ控える）。
-  const fieldHalfW = fieldSize.w * FIELD_RATIO_X;
-  const fieldHalfH = Math.max(
-    20,
-    fieldSize.h / 2 - TARGET_HEIGHT / 2 - FIELD_SAFE_MARGIN,
-  );
-  const targetTx = Math.round(fieldSize.w / 2 - TARGET_WIDTH / 2 + pos.x * fieldHalfW);
-  const targetTy = Math.round(fieldSize.h / 2 - TARGET_HEIGHT / 2 + pos.y * fieldHalfH);
+  const targetW = isMark ? MARK_DIAMETER : TARGET_WIDTH;
+  const targetH = isMark ? MARK_DIAMETER : TARGET_HEIGHT;
+  const fieldHalfW = isMark
+    ? Math.max(20, fieldSize.w / 2 - MARK_DIAMETER / 2 - FIELD_SAFE_MARGIN)
+    : fieldSize.w * FIELD_RATIO_X;
+  const fieldHalfH = Math.max(20, fieldSize.h / 2 - targetH / 2 - FIELD_SAFE_MARGIN);
+  const targetTx = Math.round(fieldSize.w / 2 - targetW / 2 + pos.x * fieldHalfW);
+  const targetTy = Math.round(fieldSize.h / 2 - targetH / 2 + pos.y * fieldHalfH);
 
   const isFinished = engineState.phase === 'finished';
   const remainSec = Math.max(0, Math.ceil(remainingMs(engineState, nowMs()) / 1000));
@@ -335,7 +347,7 @@ export function EyeTraceRunnerView(
         </IconButton>
       </View>
 
-      {/* 中央：ターゲット文字列が動く */}
+      {/* 中央：ターゲットが動く（mark = ●、word/idiom = 英文字列） */}
       <View
         style={styles.field}
         onLayout={(e) =>
@@ -346,7 +358,34 @@ export function EyeTraceRunnerView(
         }
         testID="trace-runner-field"
       >
-        {!isFinished && currentWordEn ? (
+        {!isFinished && isMark ? (
+          <View
+            testID="trace-runner-target-mark"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+            style={[
+              styles.targetMark,
+              {
+                width: MARK_DIAMETER,
+                height: MARK_DIAMETER,
+                borderRadius: MARK_DIAMETER / 2,
+                backgroundColor: theme.colors.accent.primary,
+                transform: [
+                  { translateX: targetTx },
+                  { translateY: targetTy },
+                ],
+              },
+              Platform.OS === 'web'
+                ? ({
+                    willChange: 'transform',
+                    backfaceVisibility: 'hidden',
+                  } as object)
+                : null,
+            ]}
+          />
+        ) : null}
+        {!isFinished && !isMark && currentWordEn ? (
           <Text
             testID="trace-runner-target"
             accessibilityElementsHidden
@@ -403,21 +442,23 @@ export function EyeTraceRunnerView(
           {patternIdx + 1}/{TOTAL_PATTERNS} ・ 残り {remainSec} 秒
         </Text>
 
-        <Text
-          testID="trace-runner-encountered-count"
-          accessibilityLabel={`出題済み単語 ${encounteredCount} 件`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            textAlign: 'center',
-            marginTop: 4,
-            letterSpacing: 0.5,
-          }}
-        >
-          📚 {encounteredCount}
-        </Text>
+        {isMark ? null : (
+          <Text
+            testID="trace-runner-encountered-count"
+            accessibilityLabel={`出題済み単語 ${encounteredCount} 件`}
+            style={{
+              color: theme.colors.training.fgDim,
+              fontSize: theme.typography.micro.size,
+              lineHeight: theme.typography.micro.lineHeight,
+              fontWeight: theme.typography.micro.weight,
+              textAlign: 'center',
+              marginTop: 4,
+              letterSpacing: 0.5,
+            }}
+          >
+            📚 {encounteredCount}
+          </Text>
+        )}
 
         <View style={styles.metronomeRow}>
           <Pressable
@@ -505,6 +546,11 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     textAlign: 'center',
+  },
+  targetMark: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   footer: {
     paddingBottom: 24,

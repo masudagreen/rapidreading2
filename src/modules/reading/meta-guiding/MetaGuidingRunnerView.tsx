@@ -71,6 +71,8 @@ export function MetaGuidingRunnerView(
   const chunkLayoutsRef = useRef<{ y: number; height: number }[]>([]);
   const containerHeightRef = useRef<number>(0);
   const scrollOffsetRef = useRef<number>(0);
+  /** 直近の scrollTo 目的地。アニメ中の onScroll を待たずに次フレームで再発火するのを防ぐ。 */
+  const lastScrollTargetRef = useRef<number>(0);
 
   useEffect(() => {
     setLocalMetronome(metronome);
@@ -98,6 +100,8 @@ export function MetaGuidingRunnerView(
       nowMs(),
     );
     completedRef.current = false;
+    lastScrollTargetRef.current = 0;
+    chunkLayoutsRef.current = [];
     startedAtRef.current = nowMs();
   }, [chunks, cpm, widthLines]);
 
@@ -154,9 +158,16 @@ export function MetaGuidingRunnerView(
     const range = highlightRange(stateRef.current, t);
     const layout = chunkLayoutsRef.current[range.start];
     if (!layout) return;
-    const triggerY = scrollOffsetRef.current + containerHeightRef.current * SCROLL_TRIGGER_RATIO;
+    // アニメーション中の onScroll を待たずに「最後にお願いした目的地」も加味する。
+    // これがないと、animated:true のスクロール完了前にトリガー条件が再判定されて
+    // 同じ目的地へ繰り返し scrollTo が飛び、結果的にアニメが止まり追従しなくなる。
+    const effectiveOffset = Math.max(scrollOffsetRef.current, lastScrollTargetRef.current);
+    const triggerY = effectiveOffset + containerHeightRef.current * SCROLL_TRIGGER_RATIO;
     if (layout.y > triggerY) {
       const targetY = Math.max(0, layout.y - containerHeightRef.current * 0.3);
+      // 直前の目的地と 4px 未満しか変わらないなら無視（同じ位置への再要求を抑制）
+      if (Math.abs(targetY - lastScrollTargetRef.current) < 4) return;
+      lastScrollTargetRef.current = targetY;
       scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
     }
   };
@@ -194,10 +205,21 @@ export function MetaGuidingRunnerView(
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+    // ScrollView 自身の visible viewport 高さも取得しておく（onLayout 取得値の補正）。
+    const viewportH = e.nativeEvent.layoutMeasurement.height;
+    if (viewportH > 0) {
+      containerHeightRef.current = viewportH;
+    }
   };
 
   const handleContainerLayout = (e: LayoutChangeEvent) => {
     containerHeightRef.current = e.nativeEvent.layout.height;
+  };
+
+  // ScrollView 自身の onLayout でも viewport 高さを更新（外側 View の layout より確実）
+  const handleScrollViewLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 0) containerHeightRef.current = h;
   };
 
   const metronomeLabel = useMemo(
@@ -242,7 +264,8 @@ export function MetaGuidingRunnerView(
         <ScrollView
           ref={scrollViewRef}
           onScroll={handleScroll}
-          scrollEventThrottle={32}
+          onLayout={handleScrollViewLayout}
+          scrollEventThrottle={16}
           contentContainerStyle={styles.scrollContent}
           testID="meta-runner-scroll"
         >

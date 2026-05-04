@@ -100,6 +100,8 @@ export const PRESET_3MIN_TRY: Preset = {
  *
  * 眼筋 30 秒 → RSVP 2 分 → チャンク 2 分 → レビュー。
  * 合計 270 秒 = 約 4 分半。
+ *
+ * RSVP / チャンク読みは速読そのものに集中させるため英単語挿入を無効化（v1.2）。
  */
 export const PRESET_5MIN_STANDARD: Preset = {
   id: 'standard-5min',
@@ -108,8 +110,8 @@ export const PRESET_5MIN_STANDARD: Preset = {
   recommendation: '通勤・休憩時間に',
   steps: [
     { method: 'eye', durationSec: 30, params: { eyePattern: 'vertical', eyeSets: 1 } },
-    { method: 'rsvp', durationSec: 120, params: { cpm: 300 } },
-    { method: 'chunk', durationSec: 120, params: { chunkSize: 3, cpm: 300 } },
+    { method: 'rsvp', durationSec: 120, params: { cpm: 300, noVocab: true } },
+    { method: 'chunk', durationSec: 120, params: { chunkSize: 3, cpm: 300, noVocab: true } },
   ],
 };
 
@@ -118,6 +120,9 @@ export const PRESET_5MIN_STANDARD: Preset = {
  *
  * 眼筋 1 分 → RSVP 3 分 → チャンク 3 分 → メタ 2 分 → タキスト 1 分 → レビュー。
  * 合計 600 秒 = 10 分。
+ *
+ * RSVP / チャンク読みは速読そのものに集中させるため英単語挿入を無効化（v1.2）。
+ * タキストは英単語訓練が目的なので vocab を残す。
  */
 export const PRESET_10MIN_DEEP: Preset = {
   id: 'deep-10min',
@@ -126,8 +131,8 @@ export const PRESET_10MIN_DEEP: Preset = {
   recommendation: 'まとまった学習時間に',
   steps: [
     { method: 'eye', durationSec: 60, params: { eyePattern: 'vertical', eyeSets: 2 } },
-    { method: 'rsvp', durationSec: 180, params: { cpm: 300 } },
-    { method: 'chunk', durationSec: 180, params: { chunkSize: 3, cpm: 300 } },
+    { method: 'rsvp', durationSec: 180, params: { cpm: 300, noVocab: true } },
+    { method: 'chunk', durationSec: 180, params: { chunkSize: 3, cpm: 300, noVocab: true } },
     { method: 'meta', durationSec: 120, params: { cpm: 300 } },
     {
       method: 'tachist',

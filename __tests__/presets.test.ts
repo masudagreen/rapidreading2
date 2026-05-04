@@ -67,6 +67,18 @@ describe('PRESET_3MIN_TRY（3 分お試し）', () => {
   });
 });
 
+describe('全プリセットの RSVP / チャンク読みステップは英単語挿入を無効', () => {
+  for (const preset of [PRESET_3MIN_TRY, PRESET_5MIN_STANDARD, PRESET_10MIN_DEEP]) {
+    test(`${preset.label} の RSVP / チャンクステップは noVocab=true`, () => {
+      for (const step of preset.steps) {
+        if (step.method === 'rsvp' || step.method === 'chunk') {
+          expect(step.params?.noVocab).toBe(true);
+        }
+      }
+    });
+  }
+});
+
 describe('PRESET_5MIN_STANDARD（5 分標準）', () => {
   test('眼筋 → RSVP → チャンクの順', () => {
     expect(PRESET_5MIN_STANDARD.steps.map((s) => s.method)).toEqual([

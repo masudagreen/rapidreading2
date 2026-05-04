@@ -12,7 +12,7 @@
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { VocabKindValue } from '@/components';
+import type { TargetMode, VocabKindValue } from '@/components';
 import {
   DEFAULT_TRACE_SPEED_SCALE,
   EyeTraceRunnerView,
@@ -64,7 +64,9 @@ const TOEIC_LEVEL_LABEL: Record<vocabulary.TOEICLevel | 'all', string> = {
 export default function EyeTraceScreen(): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('setup');
   const [totalLaps, setTotalLaps] = useState<number>(1);
-  const [vocabKind, setVocabKind] = useState<VocabKindValue>('any');
+  // v1.2: 眼筋と揃え mark / word / idiom。既定 word（旧 vocabKind=any のうち word 寄り）。
+  const [targetMode, setTargetMode] = useState<TargetMode>('word');
+  const isMark = targetMode === 'mark';
   const [reviewOnAbort, setReviewOnAbort] = useState<boolean>(true);
   const [speedScale, setSpeedScale] = useState<number>(DEFAULT_TRACE_SPEED_SCALE);
   const handleChangeSpeedScale = (v: number): void => {
@@ -128,7 +130,10 @@ export default function EyeTraceScreen(): React.ReactElement {
     setRecorded(false);
     setRunSummary(null);
     setReviewResult(null);
-    setVocabWords(loadVocabBatch(vocabKind));
+    // mark モードでは vocab は不要
+    const kind: VocabKindValue =
+      targetMode === 'idiom' ? 'idiom' : 'word';
+    setVocabWords(isMark ? [] : loadVocabBatch(kind));
     setPhase('running');
   };
 
@@ -141,7 +146,8 @@ export default function EyeTraceScreen(): React.ReactElement {
       encounteredWordIds: s.encounteredWordIds,
       aborted: false,
     });
-    if (s.encounteredWordIds.length === 0) {
+    // mark モード or 出題なし → 直接サマリー
+    if (isMark || s.encounteredWordIds.length === 0) {
       setReviewResult({ responses: [], skipped: true });
       setPhase('summary');
       return;
@@ -150,15 +156,14 @@ export default function EyeTraceScreen(): React.ReactElement {
   };
 
   // 「中断」ボタン経由（screens.md 10.6 の中断確認）：
-  //   reviewOnAbort=ON  → 出題済み単語のレビュー画面 → サマリー
-  //   reviewOnAbort=OFF → Session 記録（wordsEncountered=0）してホームへ
+  //   mark モード               → 直接ホーム（語彙レビューなし）
+  //   reviewOnAbort=ON          → 出題済み単語のレビュー画面 → サマリー
+  //   reviewOnAbort=OFF         → Session 記録（wordsEncountered=0）してホームへ
   const handleAbort = (s: {
     durationMs: number;
     encounteredWordIds: string[];
   }): void => {
-    if (!reviewOnAbort) {
-      // 仕様書 10.6 設定 OFF：Session も保存しない / wordsEncountered=0 で保存
-      // 簡略化：保存はせず直接ホームへ戻る
+    if (isMark || !reviewOnAbort) {
       goHome();
       return;
     }
@@ -243,8 +248,8 @@ export default function EyeTraceScreen(): React.ReactElement {
         <EyeTraceSetupView
           totalLaps={totalLaps}
           onChangeTotalLaps={setTotalLaps}
-          vocabKind={vocabKind}
-          onChangeVocabKind={setVocabKind}
+          targetMode={targetMode}
+          onChangeTargetMode={setTargetMode}
           reviewOnAbort={reviewOnAbort}
           onChangeReviewOnAbort={setReviewOnAbort}
           speedScale={speedScale}
@@ -266,6 +271,7 @@ export default function EyeTraceScreen(): React.ReactElement {
             updateSettings({ ...settings, metronome: m })
           }
           speedScale={speedScale}
+          targetMode={targetMode}
           onAbort={handleAbort}
           onCompleted={handleCompleted}
         />

@@ -45,6 +45,9 @@ export interface EyeTraceSetupViewProps {
   /** 中断時のレビュー有無（既定 true）。 */
   reviewOnAbort: boolean;
   onChangeReviewOnAbort: (v: boolean) => void;
+  /** 速度倍率（1〜6、既定 2）。 */
+  speedScale: number;
+  onChangeSpeedScale: (v: number) => void;
   settings: ReadingSettings;
   onChangeSettings: (next: ReadingSettings) => void;
   /** 設定済み TOEIC レベル表示用（任意）。 */
@@ -57,6 +60,14 @@ const LAP_OPTIONS = [
   { value: '1', label: '1 周', accessibilityLabel: '1 周、約 2 分' },
   { value: '2', label: '2 周', accessibilityLabel: '2 周、約 4 分' },
   { value: '3', label: '3 周', accessibilityLabel: '3 周、約 6 分' },
+];
+
+const SPEED_OPTIONS = [
+  { value: '1', label: '1×', accessibilityLabel: '1 倍速、ゆっくり' },
+  { value: '2', label: '2×', accessibilityLabel: '2 倍速、標準' },
+  { value: '3', label: '3×', accessibilityLabel: '3 倍速' },
+  { value: '4', label: '4×', accessibilityLabel: '4 倍速' },
+  { value: '6', label: '6×', accessibilityLabel: '6 倍速、最速' },
 ];
 
 const VOLUME_OPTIONS: { value: MetronomeVolume; label: string }[] = [
@@ -75,6 +86,8 @@ export function EyeTraceSetupView(
     onChangeVocabKind,
     reviewOnAbort,
     onChangeReviewOnAbort,
+    speedScale,
+    onChangeSpeedScale,
     settings,
     onChangeSettings,
     toeicLevelLabel,
@@ -134,6 +147,25 @@ export function EyeTraceSetupView(
           }}
         >
           1 周 = 7 パターン × 15 秒
+        </Text>
+
+        {/* 速度倍率（v1.2 新規） */}
+        <SectionLabel title="速度" />
+        <SegmentedControl
+          testID="trace-speed-segmented"
+          value={String(speedScale)}
+          options={SPEED_OPTIONS}
+          onChange={(v) => onChangeSpeedScale(Number(v))}
+        />
+        <Text
+          style={{
+            color: theme.colors.fg.muted,
+            fontSize: theme.typography.caption.size,
+            lineHeight: theme.typography.caption.lineHeight,
+            marginTop: 4,
+          }}
+        >
+          標準 2×。慣れてきたら 3〜6× で負荷を上げられます。
         </Text>
 
         {/* 出題対象 */}

@@ -35,5 +35,10 @@ export type {
 export { EyeTraceSetupView } from './EyeTraceSetupView';
 export type { EyeTraceSetupViewProps } from './EyeTraceSetupView';
 
-export { EyeTraceRunnerView } from './EyeTraceRunnerView';
+export {
+  DEFAULT_TRACE_SPEED_SCALE,
+  EyeTraceRunnerView,
+  MAX_TRACE_SPEED_SCALE,
+  MIN_TRACE_SPEED_SCALE,
+} from './EyeTraceRunnerView';
 export type { EyeTraceRunnerViewProps } from './EyeTraceRunnerView';

@@ -60,9 +60,12 @@ export interface EyeWarmupRunnerViewProps {
 }
 
 const TARGET_DIAMETER = 24;
-/** 訓練エリア（中央）の余白比率。1 を超えるとはみ出すので 0.4 に制限 */
+/** 訓練エリア（中央）の横方向余白比率（vocab/熟語表示が画面外にはみ出さないため）。 */
 const FIELD_RATIO_X = 0.4;
-const FIELD_RATIO_Y = 0.35;
+/** ターゲットが画面端に達するときに残す安全マージン（端ギリギリでクリップしないため）。 */
+const FIELD_SAFE_MARGIN = 8;
+/** vocab モード時のターゲット文字列の片側半幅（width: 120 / 2）。 */
+const VOCAB_TARGET_HALF_H = 14;
 /** 完了アニメ後にコールバックを呼ぶまでの待ち時間。 */
 const COMPLETION_HOLD_MS = 1500;
 
@@ -248,9 +251,11 @@ export function EyeWarmupRunnerView(
   const remainSetSec = runState.phase === 'running' ? remainSec : 0;
   const restSec = runState.phase === 'resting' ? remainSec : 0;
 
-  // 中央からの実ピクセル位置
+  // 中央からの実ピクセル位置（縦方向は画面ギリギリまで使う：ターゲットの実半径と
+  // 安全マージンだけ控える）。横は vocab モードのテキスト幅を考慮して既存比率を維持。
   const fieldHalfW = fieldSize.w * FIELD_RATIO_X;
-  const fieldHalfH = fieldSize.h * FIELD_RATIO_Y;
+  const targetHalfH = isVocab ? VOCAB_TARGET_HALF_H : TARGET_DIAMETER / 2;
+  const fieldHalfH = Math.max(20, fieldSize.h / 2 - targetHalfH - FIELD_SAFE_MARGIN);
   const dotLeft = fieldSize.w / 2 - TARGET_DIAMETER / 2 + x * fieldHalfW;
   const dotTop = fieldSize.h / 2 - TARGET_DIAMETER / 2 + y * fieldHalfH;
 

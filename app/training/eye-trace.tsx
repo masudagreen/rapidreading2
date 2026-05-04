@@ -14,8 +14,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { VocabKindValue } from '@/components';
 import {
+  DEFAULT_TRACE_SPEED_SCALE,
   EyeTraceRunnerView,
   EyeTraceSetupView,
+  MAX_TRACE_SPEED_SCALE,
+  MIN_TRACE_SPEED_SCALE,
 } from '@/modules/reading/eye-trace';
 import {
   ReviewIntroView,
@@ -63,6 +66,11 @@ export default function EyeTraceScreen(): React.ReactElement {
   const [totalLaps, setTotalLaps] = useState<number>(1);
   const [vocabKind, setVocabKind] = useState<VocabKindValue>('any');
   const [reviewOnAbort, setReviewOnAbort] = useState<boolean>(true);
+  const [speedScale, setSpeedScale] = useState<number>(DEFAULT_TRACE_SPEED_SCALE);
+  const handleChangeSpeedScale = (v: number): void => {
+    if (!Number.isFinite(v)) return;
+    setSpeedScale(Math.min(MAX_TRACE_SPEED_SCALE, Math.max(MIN_TRACE_SPEED_SCALE, v)));
+  };
   const [settings, setSettings] = useState<ReadingSettings>(
     DEFAULT_READING_SETTINGS,
   );
@@ -239,6 +247,8 @@ export default function EyeTraceScreen(): React.ReactElement {
           onChangeVocabKind={setVocabKind}
           reviewOnAbort={reviewOnAbort}
           onChangeReviewOnAbort={setReviewOnAbort}
+          speedScale={speedScale}
+          onChangeSpeedScale={handleChangeSpeedScale}
           settings={settings}
           onChangeSettings={updateSettings}
           toeicLevelLabel={toeicLevelLabel}
@@ -255,6 +265,7 @@ export default function EyeTraceScreen(): React.ReactElement {
           onMetronomeChange={(m) =>
             updateSettings({ ...settings, metronome: m })
           }
+          speedScale={speedScale}
           onAbort={handleAbort}
           onCompleted={handleCompleted}
         />

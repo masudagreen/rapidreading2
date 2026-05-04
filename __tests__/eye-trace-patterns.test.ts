@@ -205,6 +205,27 @@ describe('pointAt: bounce', () => {
     // 200pt/秒 × 15 秒 = 3000pt の移動 → 360 幅で約 8〜10 反射、x/y 同時カウントで多めになる
     expect(count).toBeGreaterThanOrEqual(5);
   });
+
+  it('milestone は壁到達時のみ発火（中央通過では発火しない）', () => {
+    // 全 milestone 発生時刻における (x, y) を集計し、いずれかが ±1 近傍であることを確認
+    const milestoneSamples: Array<{ x: number; y: number }> = [];
+    let prev = -1;
+    for (let t = 0; t < 15_000; t += 16) {
+      const p = pointAt('bounce', t, prev);
+      if (p.milestone && t > 0) {
+        milestoneSamples.push({ x: p.x, y: p.y });
+      }
+      prev = t;
+    }
+    expect(milestoneSamples.length).toBeGreaterThan(0);
+    // 16ms フレームで離散サンプルした位置は壁の頂点ぴったりではないが、
+    // 「壁到達瞬間」を跨ぐフレームなので片軸が ±0.95 以上に達している。
+    for (const s of milestoneSamples) {
+      const nearWallX = Math.abs(s.x) >= 0.9;
+      const nearWallY = Math.abs(s.y) >= 0.9;
+      expect(nearWallX || nearWallY).toBe(true);
+    }
+  });
 });
 
 describe('pointAt: speedScale（reduce-motion 配慮）', () => {

@@ -263,15 +263,17 @@ function pointBounce(elapsedMs: number, prevElapsedMs: number): TracePoint {
   const x = trianglePath(xPath);
   const y = trianglePath(yPath);
 
-  // milestone：x または y がセグメント境界（整数）を跨いだ瞬間
+  // milestone：x または y が「壁反射点」（=trianglePath が ±1 ピークに達する瞬間）を
+  // 跨いだとき。trianglePath は周期 4 で v=±1, ±3, ±5, ... が壁。
+  // v=0, ±2, ±4, ... は中央通過（壁ではない）なので milestone にしない。
   const prevTSec = prevElapsedMs / 1000;
   const prevXPath = vx * prevTSec;
   const prevYPath = vy * prevTSec;
   const milestone =
     prevElapsedMs < 0
       ? elapsedMs >= 0
-      : crossedIntegerBoundary(prevXPath, xPath) ||
-        crossedIntegerBoundary(prevYPath, yPath);
+      : crossedBouncePoint(prevXPath, xPath) ||
+        crossedBouncePoint(prevYPath, yPath);
 
   return { x, y, milestone };
 }
@@ -299,6 +301,23 @@ function crossedIntegerBoundary(prev: number, cur: number): boolean {
   const lo = Math.min(prev, cur);
   const hi = Math.max(prev, cur);
   return Math.floor(hi) > Math.floor(lo);
+}
+
+/**
+ * bounce 専用：trianglePath の壁反射点（v が奇数）を跨いだか。
+ * v=0/±2/±4/... の中央通過は跨いでも false（=直線運動の途中なので milestone にしない）。
+ *
+ * 「区間 (lo, hi] に奇数の整数が存在する」を `floor((v+1)/2)` の差分で判定する。
+ *   - 奇数 k のたびに floor((k+1)/2) は (k+1)/2 ジャンプ
+ *   - 偶数 k のたびに floor((k+1)/2) は変化しない
+ *   - 例：lo=0, hi=1 → floor(1) - floor(0.5) = 1 - 0 = 1（v=1 で壁、true）
+ *         lo=1.5, hi=2.5 → floor(1.75) - floor(1.25) = 1 - 1 = 0（中央通過のみ、false）
+ */
+function crossedBouncePoint(prev: number, cur: number): boolean {
+  if (prev === cur) return false;
+  const lo = Math.min(prev, cur);
+  const hi = Math.max(prev, cur);
+  return Math.floor((hi + 1) / 2) > Math.floor((lo + 1) / 2);
 }
 
 // ------------------------------------------------------------

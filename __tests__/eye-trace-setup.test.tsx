@@ -33,6 +33,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={() => {}}
@@ -61,6 +63,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={() => {}}
@@ -87,6 +91,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={onChange}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={() => {}}
@@ -107,6 +113,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={onStart}
@@ -127,6 +135,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={onChange}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={() => {}}
@@ -135,6 +145,29 @@ describe('EyeTraceSetupView', () => {
     );
     fireEvent.press(screen.getByTestId('trace-review-on-abort-toggle'));
     expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  test('速度セレクタで 6× を選ぶと onChangeSpeedScale(6)', () => {
+    const onChange = jest.fn();
+    renderWith(
+      <EyeTraceSetupView
+        totalLaps={1}
+        onChangeTotalLaps={() => {}}
+        vocabKind="any"
+        onChangeVocabKind={() => {}}
+        reviewOnAbort={true}
+        onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={onChange}
+        settings={DEFAULT_READING_SETTINGS}
+        onChangeSettings={() => {}}
+        onStart={() => {}}
+        onBack={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('trace-speed-segmented')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('6 倍速、最速'));
+    expect(onChange).toHaveBeenCalledWith(6);
   });
 
   test('パターン Disclosure を開くと 7 パターン名が表示される', () => {
@@ -146,6 +179,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         onStart={() => {}}
@@ -169,6 +204,8 @@ describe('EyeTraceSetupView', () => {
         onChangeVocabKind={() => {}}
         reviewOnAbort={true}
         onChangeReviewOnAbort={() => {}}
+        speedScale={2}
+        onChangeSpeedScale={() => {}}
         settings={DEFAULT_READING_SETTINGS}
         onChangeSettings={() => {}}
         toeicLevelLabel="TOEIC 500〜700（中級）"

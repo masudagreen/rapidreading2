@@ -43,8 +43,13 @@ export interface EyeTraceRunnerViewProps {
   words: readonly Word[];
   metronome: MetronomeSettings;
   onMetronomeChange?: (next: MetronomeSettings) => void;
-  /** reduce-motion 配慮：true で速度 50%（system.md 6.4）。 */
+  /** reduce-motion 配慮：true で速度 50%（system.md 6.4）。speedScale 指定時は 0.5 倍を掛ける。 */
   reduceMotion?: boolean;
+  /**
+   * 速度倍率（既定 2.0）。1〜6 の範囲。
+   * pointAt の elapsedMs に掛けるため大きいほど速い。reduceMotion 併用時は 0.5 倍される。
+   */
+  speedScale?: number;
   onAbort: (summary: {
     durationMs: number;
     encounteredWordIds: string[];
@@ -57,9 +62,16 @@ export interface EyeTraceRunnerViewProps {
 
 const TARGET_WIDTH = 240;
 const TARGET_HEIGHT = 56;
-/** 訓練エリアの内側パディング比率（端ぎりぎりではなく少し内側に動く）。 */
+/** 訓練エリアの横方向内側パディング比率（240px ターゲットを overflow:hidden で受ける前提）。 */
 const FIELD_RATIO_X = 0.4;
-const FIELD_RATIO_Y = 0.35;
+/** ターゲットが端に達するときに残す安全マージン。 */
+const FIELD_SAFE_MARGIN = 8;
+/** 速度倍率の標準値（v1.2: 旧 1.0 → 2.0）。 */
+export const DEFAULT_TRACE_SPEED_SCALE = 2;
+/** 速度倍率の上限（標準 × 3）。 */
+export const MAX_TRACE_SPEED_SCALE = 6;
+/** 速度倍率の下限（旧来の通常速度）。 */
+export const MIN_TRACE_SPEED_SCALE = 1;
 /** 完了演出後にコールバックを呼ぶまでの待ち時間。 */
 const COMPLETION_HOLD_MS = 600;
 
@@ -77,6 +89,7 @@ export function EyeTraceRunnerView(
     metronome,
     onMetronomeChange,
     reduceMotion = false,
+    speedScale = DEFAULT_TRACE_SPEED_SCALE,
     onAbort,
     onCompleted,
   } = props;
@@ -161,8 +174,8 @@ export function EyeTraceRunnerView(
         const elapsed = patternElapsedMs(stateNow, t);
         const prevElapsed = lastElapsedRef.current;
         const pat = currentPattern(stateNow);
-        const speedScale = reduceMotion ? 0.5 : 1;
-        const point = pointAt(pat, elapsed, prevElapsed, speedScale);
+        const effectiveScale = reduceMotion ? speedScale * 0.5 : speedScale;
+        const point = pointAt(pat, elapsed, prevElapsed, effectiveScale);
         setPos({ x: point.x, y: point.y });
         // 軌跡の節目で次の単語に
         if (point.milestone && prevElapsed >= 0) {
@@ -256,8 +269,12 @@ export function EyeTraceRunnerView(
   // 表示位置の実ピクセル化。
   // 注意：left/top で動かすと毎フレーム CSS layout が走り subpixel 位置でフォントが滲む。
   // 代わりに transform: translateX/Y を使い、整数値に丸めて GPU compositing layer に乗せる。
+  // 縦は画面ギリギリまで使う（ターゲット高さの半分 + 安全マージンだけ控える）。
   const fieldHalfW = fieldSize.w * FIELD_RATIO_X;
-  const fieldHalfH = fieldSize.h * FIELD_RATIO_Y;
+  const fieldHalfH = Math.max(
+    20,
+    fieldSize.h / 2 - TARGET_HEIGHT / 2 - FIELD_SAFE_MARGIN,
+  );
   const targetTx = Math.round(fieldSize.w / 2 - TARGET_WIDTH / 2 + pos.x * fieldHalfW);
   const targetTy = Math.round(fieldSize.h / 2 - TARGET_HEIGHT / 2 + pos.y * fieldHalfH);
 

@@ -44,7 +44,7 @@ import {
 } from '@/modules/reading/settings';
 import { SummaryView } from '@/modules/reading/summary';
 import { TachistoscopeRunnerView } from '@/modules/reading/tachistoscope';
-import type { Chunk } from '@/modules/reading/types';
+import { liftJapaneseChunks, type Chunk } from '@/modules/reading/types';
 import * as vocabulary from '@/modules/vocabulary';
 import { getDefaultAudioBackend } from '@/platform/audio';
 import { getDefaultStorageAdapter } from '@/platform/storage';
@@ -101,6 +101,16 @@ function buildStepData(step: PresetStep, settings: ReadingSettings): StepBuild {
             cpm,
             step.durationSec,
           );
+
+    // 「お試し」系プリセットでは英単語挿入を無効化（params.noVocab=true）。
+    if (step.params?.noVocab) {
+      return {
+        chunks: liftJapaneseChunks(baseStringChunks),
+        insertedWords: [],
+        tachistWords: [],
+        metaChunks: [],
+      };
+    }
 
     const every = step.method === 'rsvp' ? VOCAB_EVERY_RSVP : VOCAB_EVERY_CHUNK;
     const target = Math.max(2, Math.min(5, Math.floor(baseStringChunks.length / every)));

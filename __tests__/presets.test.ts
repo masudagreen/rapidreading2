@@ -60,6 +60,11 @@ describe('PRESET_3MIN_TRY（3 分お試し）', () => {
   test('ラベルは「3 分お試し」', () => {
     expect(PRESET_3MIN_TRY.label).toBe('3 分お試し');
   });
+
+  test('RSVP ステップは英単語挿入を無効（noVocab=true）', () => {
+    const rsvpStep = PRESET_3MIN_TRY.steps.find((s) => s.method === 'rsvp');
+    expect(rsvpStep?.params?.noVocab).toBe(true);
+  });
 });
 
 describe('PRESET_5MIN_STANDARD（5 分標準）', () => {

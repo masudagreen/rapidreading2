@@ -55,6 +55,11 @@ export interface PresetStepParams {
   tachistRounds?: number;
   /** タキスト専用：'en' / 'ja'。 */
   tachistMode?: 'en' | 'ja';
+  /**
+   * RSVP / チャンク読み専用：英単語の挿入を無効にする。
+   * v1.1+ プリセットでは「お試し」系で読書に集中させるため true にする。
+   */
+  noVocab?: boolean;
 }
 
 export interface Preset {
@@ -76,6 +81,8 @@ export interface Preset {
  * 仕様書通り：眼筋 30 秒 → RSVP 2 分 → レビュー。
  * 合計 150 秒（眼筋 30s + RSVP 120s）= 約 2 分半。
  * レビューは preset 実行時に最終ステップ後に自動的に挿入される。
+ *
+ * 「お試し」では速読そのものに集中させるため、RSVP / チャンク読みの英単語挿入は無効化する。
  */
 export const PRESET_3MIN_TRY: Preset = {
   id: 'try-3min',
@@ -84,7 +91,7 @@ export const PRESET_3MIN_TRY: Preset = {
   recommendation: '初めての方',
   steps: [
     { method: 'eye', durationSec: 30, params: { eyePattern: 'vertical', eyeSets: 1 } },
-    { method: 'rsvp', durationSec: 120, params: { cpm: 300 } },
+    { method: 'rsvp', durationSec: 120, params: { cpm: 300, noVocab: true } },
   ],
 };
 

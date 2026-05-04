@@ -6,7 +6,7 @@
  * - 単語数 n の表示
  */
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -96,8 +96,10 @@ describe('ReviewIntroView', () => {
         autoDismissSeconds={2}
       />,
     );
-    // 2 秒進める
-    jest.advanceTimersByTime(2100);
+    // 2 秒進める（React 19 では state updater を flush するため act() が必要）
+    act(() => {
+      jest.advanceTimersByTime(2100);
+    });
     expect(onSkip).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
   });

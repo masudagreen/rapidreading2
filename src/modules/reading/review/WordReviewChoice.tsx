@@ -88,11 +88,10 @@ function ChoiceButton(props: ChoiceButtonProps): React.ReactElement {
       paddingHorizontal: theme.spacing.lg,
       backgroundColor: state.pressed && !disabled ? pressedBgColor : 'transparent',
       opacity: disabled ? 0.4 : 1,
-      transform:
-        state.pressed && !disabled
-          ? ([{ scale: 0.99 }] as ViewStyle['transform'])
-          : undefined,
     },
+    // RN 0.81 (Fabric) は style.transform=undefined を null 化して落ちるので、
+    // 押下時のみ transform を持つサブスタイルを差し込む。
+    state.pressed && !disabled ? styles.pressed : null,
   ];
 
   return (
@@ -283,6 +282,9 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'flex-start',
     justifyContent: 'center',
+  },
+  pressed: {
+    transform: [{ scale: 0.99 }],
   },
 });
 

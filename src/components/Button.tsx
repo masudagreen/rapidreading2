@@ -116,11 +116,10 @@ export function Button(props: ButtonProps): React.ReactElement {
       height: spec.height,
       paddingHorizontal: spec.paddingH,
       opacity: isInactive ? 0.4 : 1,
-      transform:
-        state.pressed && !isInactive
-          ? ([{ scale: 0.98 }] as ViewStyle['transform'])
-          : undefined,
     },
+    // RN 0.81 (Fabric) では style.transform に undefined を渡すと null 化されて
+    // _validateTransforms が落ちる。押下時のみ transform キーを含むサブスタイルを差し込む。
+    state.pressed && !isInactive ? styles.pressed : null,
     fullWidth ? styles.fullWidth : null,
     style,
   ];
@@ -172,6 +171,9 @@ const styles = StyleSheet.create({
   },
   fullWidth: {
     alignSelf: 'stretch',
+  },
+  pressed: {
+    transform: [{ scale: 0.98 }],
   },
   row: {
     flexDirection: 'row',

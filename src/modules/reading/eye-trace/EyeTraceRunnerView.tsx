@@ -309,47 +309,11 @@ export function EyeTraceRunnerView(
       background={theme.colors.training.bg}
       testID="trace-runner-root"
     >
-      {/* 上部：パターン名（左）と × ボタン（右） */}
-      <View style={styles.topBar} pointerEvents="box-none">
-        <Text
-          testID="trace-runner-pattern-name"
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={`パターン ${patternIdx + 1} / ${TOTAL_PATTERNS}、${patternName}`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            letterSpacing: 0.5,
-            paddingLeft: theme.spacing.lg,
-          }}
-        >
-          {patternName}
-        </Text>
-        <View style={{ flex: 1 }} />
-        <IconButton
-          accessibilityLabel="訓練を中断"
-          accessibilityHint="中断確認画面が開きます"
-          onPress={handleAbort}
-          testID="trace-runner-close"
-        >
-          <Text
-            aria-hidden
-            style={{
-              color: theme.colors.training.fgDim,
-              fontSize: 28,
-              lineHeight: 28,
-              fontWeight: '300',
-            }}
-          >
-            ✕
-          </Text>
-        </IconButton>
-      </View>
-
-      {/* 中央：ターゲットが動く（mark = ●、word/idiom = 英文字列） */}
+      {/* フィールドを画面全体に広げる（ターゲット可動域を最大化）。
+          表示テキストは透明背景で重なりを許容、タップ要素は別レイヤーで前面に。 */}
       <View
-        style={styles.field}
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFillObject, styles.field]}
         onLayout={(e) =>
           setFieldSize({
             w: e.nativeEvent.layout.width,
@@ -421,9 +385,48 @@ export function EyeTraceRunnerView(
         ) : null}
       </View>
 
-      {/* フッター：進捗 + メトロノーム */}
+      {/* 上部オーバーレイ：パターン名（テキストのみ）と × ボタン（タップ要素は前面） */}
+      <View style={styles.topBar} pointerEvents="box-none">
+        <Text
+          testID="trace-runner-pattern-name"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`パターン ${patternIdx + 1} / ${TOTAL_PATTERNS}、${patternName}`}
+          style={{
+            color: theme.colors.training.fgDim,
+            fontSize: theme.typography.micro.size,
+            lineHeight: theme.typography.micro.lineHeight,
+            fontWeight: theme.typography.micro.weight,
+            letterSpacing: 0.5,
+            paddingLeft: theme.spacing.lg,
+          }}
+        >
+          {patternName}
+        </Text>
+        <View style={{ flex: 1 }} />
+        <IconButton
+          accessibilityLabel="訓練を中断"
+          accessibilityHint="中断確認画面が開きます"
+          onPress={handleAbort}
+          testID="trace-runner-close"
+        >
+          <Text
+            aria-hidden
+            style={{
+              color: theme.colors.training.fgDim,
+              fontSize: 28,
+              lineHeight: 28,
+              fontWeight: '300',
+            }}
+          >
+            ✕
+          </Text>
+        </IconButton>
+      </View>
+
+      {/* フッターオーバーレイ：進捗テキストは背景透明、メトロノームトグルは前面 */}
       <View
         style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}
+        pointerEvents="box-none"
       >
         <Text
           testID="trace-runner-progress"
@@ -460,7 +463,7 @@ export function EyeTraceRunnerView(
           </Text>
         )}
 
-        <View style={styles.metronomeRow}>
+        <View style={styles.metronomeRow} pointerEvents="box-none">
           <Pressable
             accessibilityRole="switch"
             accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
@@ -531,15 +534,18 @@ export function EyeTraceRunnerView(
 
 const styles = StyleSheet.create({
   topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingTop: 14,
   },
   field: {
-    flex: 1,
-    position: 'relative',
     overflow: 'hidden',
+    backgroundColor: 'transparent',
   },
   target: {
     position: 'absolute',
@@ -553,6 +559,10 @@ const styles = StyleSheet.create({
     left: 0,
   },
   footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     paddingBottom: 24,
   },
   metronomeRow: {

@@ -273,31 +273,11 @@ export function EyeWarmupRunnerView(
       background={theme.colors.training.bg}
       testID="eye-runner-root"
     >
-      {/* × */}
-      <View style={styles.topBar} pointerEvents="box-none">
-        <View style={{ flex: 1 }} />
-        <IconButton
-          accessibilityLabel="訓練を終了"
-          onPress={handleAbort}
-          testID="eye-runner-close"
-        >
-          <Text
-            aria-hidden
-            style={{
-              color: theme.colors.training.fgDim,
-              fontSize: 28,
-              lineHeight: 28,
-              fontWeight: '300',
-            }}
-          >
-            ✕
-          </Text>
-        </IconButton>
-      </View>
-
-      {/* 中央：ターゲット（マーク or 英単語/熟語） */}
+      {/* フィールドを画面全体に広げる（上下のバーは透明オーバーレイで重ねる）。
+          ターゲットの可動域を最大化するため。タップする要素は別レイヤーで前面に置く。 */}
       <View
-        style={styles.field}
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFillObject, styles.field]}
         onLayout={(e) =>
           setFieldSize({
             w: e.nativeEvent.layout.width,
@@ -351,8 +331,33 @@ export function EyeWarmupRunnerView(
         ) : null}
       </View>
 
-      {/* フッター：セット表示 + メトロノーム */}
-      <View style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}>
+      {/* 上部オーバーレイ：× ボタン（タップ要素は前面） */}
+      <View style={styles.topBar} pointerEvents="box-none">
+        <View style={{ flex: 1 }} />
+        <IconButton
+          accessibilityLabel="訓練を終了"
+          onPress={handleAbort}
+          testID="eye-runner-close"
+        >
+          <Text
+            aria-hidden
+            style={{
+              color: theme.colors.training.fgDim,
+              fontSize: 28,
+              lineHeight: 28,
+              fontWeight: '300',
+            }}
+          >
+            ✕
+          </Text>
+        </IconButton>
+      </View>
+
+      {/* フッターオーバーレイ：表示テキストは背景透明、メトロノームトグルは前面 */}
+      <View
+        style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}
+        pointerEvents="box-none"
+      >
         <Text
           testID="eye-runner-meta"
           accessibilityLiveRegion="polite"
@@ -388,7 +393,7 @@ export function EyeWarmupRunnerView(
           </Text>
         ) : null}
 
-        <View style={styles.metronomeRow}>
+        <View style={styles.metronomeRow} pointerEvents="box-none">
           <Pressable
             accessibilityRole="switch"
             accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
@@ -511,6 +516,10 @@ export function EyeWarmupRunnerView(
 
 const styles = StyleSheet.create({
   topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -518,9 +527,8 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   field: {
-    flex: 1,
-    position: 'relative',
     overflow: 'hidden',
+    backgroundColor: 'transparent',
   },
   target: {
     position: 'absolute',
@@ -530,6 +538,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     paddingBottom: 24,
   },
   metronomeRow: {

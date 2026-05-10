@@ -19,7 +19,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { IconButton, SafeAreaContainer } from '@/components';
+import { IconButton, SafeAreaContainer, TrainingFooter } from '@/components';
 import {
   abortPeripheral,
   createPeripheral,
@@ -156,8 +156,6 @@ export function PeripheralRunnerView(
   const pair = currentPair(stateRef.current);
   const ratio = progressRatio(stateRef.current, t);
   const remainSec = Math.max(0, Math.round(remainingMs(stateRef.current, t) / 1000));
-  const mm = Math.floor(remainSec / 60);
-  const ss = remainSec % 60;
 
   // 視幅 5 + 360px 端末対応：自動縮小
   const baseFontSize = 17;
@@ -167,10 +165,7 @@ export function PeripheralRunnerView(
     return baseFontSize;
   }, [containerWidth, width]);
 
-  const metronomeLabel = useMemo(
-    () => (localMetronome.enabled ? `♪ ${localMetronome.bpm} BPM` : '♪ OFF'),
-    [localMetronome],
-  );
+  // metronomeLabel は v1.3 で TrainingFooter に置換
 
   const handleContainerLayout = (e: LayoutChangeEvent) => {
     setContainerWidth(e.nativeEvent.layout.width);
@@ -277,62 +272,14 @@ export function PeripheralRunnerView(
         )}
       </View>
 
-      {/* フッター */}
-      <View style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityValue={{ now: Math.round(ratio * 100), min: 0, max: 100 }}
-          style={[styles.progressTrack, { backgroundColor: theme.colors.border.subtle }]}
-          testID="peri-runner-progress"
-        >
-          <View
-            style={[
-              styles.progressBar,
-              {
-                width: `${Math.round(ratio * 100)}%`,
-                backgroundColor: theme.colors.accent.primary,
-              },
-            ]}
-          />
-        </View>
-        <Text
-          testID="peri-runner-meta"
-          accessibilityLabel={`${cpm} CPM、残り ${mm} 分 ${ss} 秒`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            textAlign: 'center',
-            marginTop: theme.spacing.md,
-            letterSpacing: 0.5,
-          }}
-        >
-          {cpm} CPM ・ 残り {String(mm).padStart(1, '0')}:{String(ss).padStart(2, '0')}
-        </Text>
-        <View style={styles.metronomeRow}>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
-            accessibilityState={{ checked: localMetronome.enabled }}
-            onPress={handleToggleMetronome}
-            testID="peri-runner-metronome-toggle"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.metronomePress}
-          >
-            <Text
-              style={{
-                color: theme.colors.training.fgDim,
-                fontSize: theme.typography.micro.size,
-                lineHeight: theme.typography.micro.lineHeight,
-                fontWeight: theme.typography.micro.weight,
-              }}
-            >
-              {metronomeLabel}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
+      {/* フッター（v1.3：共通 TrainingFooter） */}
+      <TrainingFooter
+        testID="peri-runner-footer"
+        remainingSec={remainSec}
+        progressRatio={ratio}
+        soundEnabled={localMetronome.enabled}
+        onToggleSound={handleToggleMetronome}
+      />
     </SafeAreaContainer>
   );
 }

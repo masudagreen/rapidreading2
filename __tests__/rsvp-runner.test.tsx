@@ -60,8 +60,8 @@ describe('RsvpRunnerView', () => {
     // word の wrapping View（accessibility 非表示の Text を内部に含む）
     const wordWrap = screen.getByTestId('rsvp-runner-word');
     expect(wordWrap).toBeTruthy();
-    // 進捗インジケータも表示されている
-    expect(screen.getByTestId('rsvp-runner-progress')).toBeTruthy();
+    // 共通フッターが表示されている
+    expect(screen.getByTestId('rsvp-runner-footer')).toBeTruthy();
   });
 
   test('× ボタンで onAbort が呼ばれる', () => {
@@ -115,7 +115,7 @@ describe('RsvpRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    fireEvent.press(screen.getByTestId('rsvp-runner-metronome-toggle'));
+    fireEvent.press(screen.getByTestId('rsvp-runner-footer-sound-toggle'));
     expect(onMetronomeChange).toHaveBeenCalledTimes(1);
     const arg = onMetronomeChange.mock.calls[0]?.[0];
     expect(arg?.enabled).toBe(true);

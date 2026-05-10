@@ -1,35 +1,44 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AppHeader, Button, Card, SafeAreaContainer } from '@/components';
+import {
+  AppHeader,
+  Button,
+  Card,
+  ConfirmDialog,
+  IconButton,
+  SafeAreaContainer,
+  SortableList,
+} from '@/components';
 import {
   PRESETS,
   formatDuration as formatPresetDuration,
-  presetMethodLabel,
   type Preset,
 } from '@/modules/reading/presets';
+import {
+  loadPresetOrder,
+  loadSavedPresets,
+  reconcileOrder,
+  removeSavedPreset,
+  reorderArray,
+  savedToPreset,
+  savePresetOrder,
+  type SavedPreset,
+} from '@/modules/reading/savedPresets';
+import { getDefaultStorageAdapter } from '@/platform/storage';
 import { useTheme } from '@/theme';
 
 /**
- * ホーム — screens.md 7.1（Sprint 7 完成版）+ screens.md 8.x（Sprint 8 で挨拶演出）
+ * ホーム — v1.3
  *
- * Sprint 3：RSVP 訓練の単独導線。
- * Sprint 4：チャンク読み訓練の単独導線 + 「3 分お試し」プリセット導線。
- * Sprint 5：単語ハイライト + レビュー。
- * Sprint 6：眼筋 / タキスト / メタ / 視幅 / Z 字 を追加。
- * Sprint 7：プリセット 4 種完成 + 「自由に組み立てる」導線 + 個別訓練のグルーピング。
- * Sprint 8：時刻別挨拶 + サブテキスト調整（screens.md 8.x「ホーム画面の最終調整」）。
+ * v1.3：
+ *   - タイトル「RapidReading」中央寄せ
+ *   - プリセット = 組込 PRESETS + savedPresets を 1 つのリストに統合
+ *   - 並び順は永続化、上下ボタンで入替（ドラッグ&ドロップ等価）
+ *   - カードはラベル + 所要時間のみ。マイプリセットは削除ボタンを持つ
  */
 
-/**
- * 時刻に応じた挨拶を返す（純関数、テスト容易性のためファイル先頭でエクスポート）。
- *
- * 5:00〜10:59 おはようございます
- * 11:00〜17:59 こんにちは
- * 18:00〜22:59 こんばんは
- * 23:00〜4:59  お疲れさまです
- */
 export function greetingForHour(hour: number): { text: string; emoji: string } {
   if (hour >= 5 && hour < 11) return { text: 'おはようございます', emoji: '☀' };
   if (hour >= 11 && hour < 18) return { text: 'こんにちは', emoji: '' };
@@ -37,21 +46,132 @@ export function greetingForHour(hour: number): { text: string; emoji: string } {
   return { text: 'お疲れさまです', emoji: '' };
 }
 
+interface CombinedPresetEntry {
+  preset: Preset;
+  /** 組込（PRESETS）か、自由組立で保存したカスタムか。 */
+  kind: 'builtin' | 'custom';
+  /** custom の場合の元データ（削除に使用）。 */
+  saved?: SavedPreset;
+}
+
 export default function HomeTab(): React.ReactElement {
   const { theme } = useTheme();
-  const [previewPreset, setPreviewPreset] = useState<Preset | null>(null);
   const [individualOpen, setIndividualOpen] = useState(false);
-  // 起動時の時刻で挨拶を決める。タブ復帰のたびに再計算しなくても問題ない（仕様書外の小演出）。
+  const [saved, setSaved] = useState<SavedPreset[]>([]);
+  const [order, setOrder] = useState<string[]>([]);
   const greeting = React.useMemo(() => greetingForHour(new Date().getHours()), []);
+  const storage = useMemo(() => getDefaultStorageAdapter(), []);
+
+  // 起動時 + 600ms ポーリング：savedPresets と order を同期
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [list, savedOrder] = await Promise.all([
+        loadSavedPresets(storage),
+        loadPresetOrder(storage),
+      ]);
+      if (cancelled) return;
+      const allIds = [...PRESETS.map((p) => p.id), ...list.map((p) => p.id)];
+      const reconciled = reconcileOrder(savedOrder, allIds);
+      setSaved(list);
+      setOrder(reconciled);
+    })();
+    const id = setInterval(() => {
+      void (async () => {
+        const list = await loadSavedPresets(storage);
+        if (cancelled) return;
+        // 件数か内容が変わったら反映
+        setSaved((prev) => {
+          if (prev.length === list.length) {
+            let same = true;
+            for (let i = 0; i < prev.length; i += 1) {
+              if (prev[i]?.id !== list[i]?.id) {
+                same = false;
+                break;
+              }
+            }
+            if (same) return prev;
+          }
+          // 新規 ID は末尾に追加
+          setOrder((prevOrder) => {
+            const allIds = [...PRESETS.map((p) => p.id), ...list.map((p) => p.id)];
+            return reconcileOrder(prevOrder, allIds);
+          });
+          return list;
+        });
+      })();
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [storage]);
+
+  // 組込 + カスタムの統合エントリ（並び順反映）
+  const entries = useMemo<CombinedPresetEntry[]>(() => {
+    const byId = new Map<string, CombinedPresetEntry>();
+    for (const p of PRESETS) {
+      byId.set(p.id, { preset: p, kind: 'builtin' });
+    }
+    for (const s of saved) {
+      byId.set(s.id, { preset: savedToPreset(s), kind: 'custom', saved: s });
+    }
+    const out: CombinedPresetEntry[] = [];
+    const seen = new Set<string>();
+    for (const id of order) {
+      const e = byId.get(id);
+      if (e && !seen.has(id)) {
+        out.push(e);
+        seen.add(id);
+      }
+    }
+    // order に無いものは末尾に
+    for (const [id, e] of byId) {
+      if (!seen.has(id)) {
+        out.push(e);
+        seen.add(id);
+      }
+    }
+    return out;
+  }, [saved, order]);
 
   const startPreset = (preset: Preset): void => {
-    setPreviewPreset(null);
     router.push(`/training/preset/${preset.id}` as never);
+  };
+
+  const editPreset = (s: SavedPreset): void => {
+    router.push(`/session/build?edit=${s.id}` as never);
+  };
+
+  const [pendingDelete, setPendingDelete] = useState<SavedPreset | null>(null);
+
+  const confirmDeleteSaved = (s: SavedPreset): void => {
+    setPendingDelete(s);
+  };
+
+  const handleConfirmDelete = (): void => {
+    const target = pendingDelete;
+    if (!target) return;
+    void (async () => {
+      const updated = await removeSavedPreset(storage, saved, target.id);
+      setSaved(updated);
+      setOrder((prev) => prev.filter((id) => id !== target.id));
+      void savePresetOrder(
+        storage,
+        order.filter((id) => id !== target.id),
+      );
+      setPendingDelete(null);
+    })();
   };
 
   return (
     <SafeAreaContainer testID="home-root" edges={['top', 'left', 'right']}>
-      <AppHeader title="RapidReading2" titleVariant="h1" testID="home-header" />
+      <AppHeader
+        title="RapidReading"
+        titleVariant="h1"
+        titleAlign="center"
+        testID="home-header"
+      />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -81,7 +201,7 @@ export default function HomeTab(): React.ReactElement {
           今日も 5 分で速読しましょう。
         </Text>
 
-        {/* おすすめプリセット（screens.md 7.1） */}
+        {/* プリセット（組込 + マイプリセット混合、並替え可能） */}
         <Text
           accessibilityRole="header"
           style={{
@@ -92,71 +212,115 @@ export default function HomeTab(): React.ReactElement {
             marginTop: theme.spacing.xl,
           }}
         >
-          おすすめプリセット
+          プリセット
         </Text>
-        <View style={{ marginTop: theme.spacing.sm }}>
-          {PRESETS.map((preset) => (
-            <Card
-              key={preset.id}
-              testID={`home-preset-card-${preset.id}`}
-              accessibilityLabel={`${preset.label}：${preset.description}、${formatPresetDuration(preset)}`}
-              style={{ marginTop: theme.spacing.sm }}
-            >
-              <Text
-                accessibilityRole="header"
-                style={{
-                  color: theme.colors.fg.primary,
-                  fontSize: theme.typography.h3.size,
-                  lineHeight: theme.typography.h3.lineHeight,
-                  fontWeight: theme.typography.h3.weight,
-                }}
+        <View testID="home-preset-list" style={{ marginTop: theme.spacing.sm }}>
+          <SortableList
+            items={entries}
+            keyExtractor={(e) => e.preset.id}
+            onReorder={(from, to) => {
+              setOrder((prev) => {
+                const next = reorderArray(prev, from, to);
+                void savePresetOrder(storage, next);
+                return next;
+              });
+            }}
+            renderItem={(e, idx, dragHandlers, isActive) => (
+              <Card
+                testID={`home-preset-card-${e.preset.id}`}
+                accessibilityLabel={`${e.preset.label}：${formatPresetDuration(e.preset)}`}
+                style={{ marginTop: theme.spacing.sm }}
               >
-                {preset.label}
-              </Text>
-              <Text
-                style={{
-                  color: theme.colors.fg.secondary,
-                  fontSize: theme.typography.body.size,
-                  lineHeight: theme.typography.body.lineHeight,
-                  marginTop: theme.spacing.xs,
-                }}
-              >
-                {preset.description}
-              </Text>
-              <Text
-                style={{
-                  color: theme.colors.fg.muted,
-                  fontSize: theme.typography.caption.size,
-                  lineHeight: theme.typography.caption.lineHeight,
-                  marginTop: theme.spacing.xs,
-                }}
-              >
-                {formatPresetDuration(preset)}
-              </Text>
-              <View style={[styles.cardActions, { marginTop: theme.spacing.md }]}>
-                <Button
-                  testID={`home-preset-detail-${preset.id}`}
-                  label="詳細"
-                  variant="ghost"
-                  size="md"
-                  onPress={() => setPreviewPreset(preset)}
-                  accessibilityHint={`${preset.label} の含まれる訓練を確認する`}
-                />
-                <View style={{ width: 8 }} />
-                <Button
-                  testID={`home-preset-start-${preset.id}`}
-                  label="▶ 開始"
-                  variant="primary"
-                  size="md"
-                  onPress={() => startPreset(preset)}
-                  accessibilityHint={`${preset.label} を即座に開始`}
-                />
-              </View>
-            </Card>
-          ))}
+                <View style={styles.presetRow}>
+                  {/* ドラッグハンドル */}
+                  <View
+                    {...dragHandlers}
+                    accessibilityLabel={`${e.preset.label} の並替えハンドル`}
+                    accessibilityHint="長押しで上下にドラッグして並替え"
+                    testID={`home-preset-handle-${e.preset.id}`}
+                    style={[
+                      styles.dragHandle,
+                      isActive
+                        ? { backgroundColor: theme.colors.surface.elevated }
+                        : null,
+                    ]}
+                  >
+                    <Text
+                      aria-hidden
+                      style={{
+                        color: theme.colors.fg.muted,
+                        fontSize: 22,
+                        lineHeight: 22,
+                      }}
+                    >
+                      ⋮⋮
+                    </Text>
+                  </View>
+                  <Pressable
+                    testID={`home-preset-start-${e.preset.id}`}
+                    accessibilityRole="button"
+                    accessibilityHint={`${e.preset.label} を開始する`}
+                    onPress={() => startPreset(e.preset)}
+                    style={{ flex: 1 }}
+                  >
+                    <Text
+                      accessibilityRole="header"
+                      style={{
+                        color: theme.colors.fg.primary,
+                        fontSize: theme.typography.h3.size,
+                        lineHeight: theme.typography.h3.lineHeight,
+                        fontWeight: theme.typography.h3.weight,
+                      }}
+                    >
+                      {e.preset.label}
+                    </Text>
+                    <Text
+                      testID={`home-preset-duration-${e.preset.id}`}
+                      style={{
+                        color: theme.colors.fg.muted,
+                        fontSize: theme.typography.caption.size,
+                        lineHeight: theme.typography.caption.lineHeight,
+                        marginTop: 2,
+                      }}
+                    >
+                      {formatPresetDuration(e.preset)}
+                    </Text>
+                  </Pressable>
+                  {e.kind === 'custom' && e.saved ? (
+                    <>
+                      <IconButton
+                        accessibilityLabel={`${e.preset.label} を編集`}
+                        testID={`home-preset-edit-${e.preset.id}`}
+                        onPress={() => editPreset(e.saved!)}
+                      >
+                        <Text
+                          aria-hidden
+                          style={{ color: theme.colors.fg.muted, fontSize: 18 }}
+                        >
+                          ✎
+                        </Text>
+                      </IconButton>
+                      <IconButton
+                        accessibilityLabel={`${e.preset.label} を削除`}
+                        testID={`home-preset-delete-${e.preset.id}`}
+                        onPress={() => confirmDeleteSaved(e.saved!)}
+                      >
+                        <Text
+                          aria-hidden
+                          style={{ color: theme.colors.fg.muted, fontSize: 18 }}
+                        >
+                          🗑
+                        </Text>
+                      </IconButton>
+                    </>
+                  ) : null}
+                </View>
+              </Card>
+            )}
+          />
         </View>
 
-        {/* 自由に組み立てる（screens.md 7.1 / 機能 12 への導線） */}
+        {/* 自由に組み立てる */}
         <Text
           accessibilityRole="header"
           style={{
@@ -241,83 +405,70 @@ export default function HomeTab(): React.ReactElement {
           <View testID="home-individual-list">
             <IndividualCard
               testID="home-start-rsvp"
-              title="RSVP 訓練を試す"
-              description="画面中央に文節を 1 つずつ高速表示。CPM / フォント / メトロノームを調整できます。"
-              path="/training/rsvp"
+              title="RSVP 訓練"
+              description="画面中央に文節を 1 つずつ高速表示。"
+              path="/training/rsvp?direct=1"
             />
             <IndividualCard
               testID="home-start-chunk"
-              title="チャンク読み訓練を試す"
-              description="2〜5 文節をひとかたまりで提示。塊で意味を捉える読み方を訓練します。"
-              path="/training/chunk"
+              title="チャンク読み訓練"
+              description="2〜5 文節をひとかたまりで提示。"
+              path="/training/chunk?direct=1"
             />
             <IndividualCard
               testID="home-start-eye"
               title="眼筋トレーニング"
-              description="ターゲットを目で追うウォームアップ。1 セット 30 秒。"
-              path="/training/eye"
+              description="ターゲットを目で追うウォームアップ。"
+              path="/training/eye?direct=1"
             />
             <IndividualCard
               testID="home-start-tachist"
               title="タキストスコープ"
-              description="短い時間だけ表示される語を瞬間認識。日本語 / 英単語モード対応。"
-              path="/training/tachist"
+              description="瞬間表示で語を認識。"
+              path="/training/tachist?direct=1"
             />
             <IndividualCard
               testID="home-start-meta"
               title="メタガイディング"
-              description="文章全体を表示しつつ、ハイライト帯が等速で進んで視線をガイド。"
-              path="/training/meta"
+              description="ハイライト帯で視線をガイド。"
+              path="/training/meta?direct=1"
             />
             <IndividualCard
               testID="home-start-peripheral"
               title="視幅拡大"
-              description="中央を凝視したまま左右の語を意識する。視幅 2〜5。"
-              path="/training/peripheral"
+              description="中央凝視で左右を意識する。"
+              path="/training/peripheral?direct=1"
             />
             <IndividualCard
               testID="home-start-z-reading"
               title="Z 字読み"
-              description="各行の固定点をジャンプ的に視線移動する訓練。固定点 2 or 3 個。"
-              path="/training/z-reading"
+              description="行内固定点をジャンプ移動。"
+              path="/training/z-reading?direct=1"
             />
             <IndividualCard
               testID="home-start-eye-trace"
-              title="視点追従英単語訓練"
-              description="高速に動くターゲット（英単語/熟語）を 7 パターンで追う訓練。15 秒ごとに自動切替、約 2〜6 分。"
-              path="/training/eye-trace"
+              title="視点追従"
+              description="動くターゲットを目で追う。"
+              path="/training/eye-trace?direct=1"
             />
           </View>
         ) : null}
-
-        <Text
-          testID="hello-world"
-          style={{
-            color: theme.colors.accent.primary,
-            fontSize: theme.typography.h3.size,
-            lineHeight: theme.typography.h3.lineHeight,
-            fontWeight: '700',
-            marginTop: theme.spacing.xl,
-          }}
-        >
-          Hello, World!
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.fg.muted,
-            fontSize: theme.typography.caption.size,
-            lineHeight: theme.typography.caption.lineHeight,
-            marginTop: theme.spacing.xs,
-          }}
-        >
-          Sprint 8: 発音再生 / EAS Build / サンプル文 5 作品 / 仕上げ
-        </Text>
       </ScrollView>
-
-      <PresetDetailSheet
-        preset={previewPreset}
-        onClose={() => setPreviewPreset(null)}
-        onStart={startPreset}
+      <ConfirmDialog
+        testID="home-delete-dialog"
+        visible={pendingDelete !== null}
+        title="プリセットを削除"
+        message={
+          pendingDelete
+            ? `「${pendingDelete.label}」を削除します。この操作は取り消せません。`
+            : ''
+        }
+        confirmLabel="本当に削除する"
+        okLabel="削除"
+        cancelLabel="キャンセル"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
       />
     </SafeAreaContainer>
   );
@@ -359,159 +510,15 @@ function IndividualCard(props: IndividualCardProps): React.ReactElement {
       <View style={{ marginTop: theme.spacing.lg }}>
         <Button
           testID={testID}
-          label={`${title.replace(/を試す/, '').replace(/訓練/, '')}を開始`}
+          label="開始"
           variant="primary"
           size="lg"
           fullWidth
           onPress={() => router.push(path as never)}
-          accessibilityHint={`${title} の開始前設定画面に進む`}
+          accessibilityHint={`${title} を即座に開始`}
         />
       </View>
     </Card>
-  );
-}
-
-interface PresetDetailSheetProps {
-  preset: Preset | null;
-  onClose: () => void;
-  onStart: (preset: Preset) => void;
-}
-
-function PresetDetailSheet(props: PresetDetailSheetProps): React.ReactElement {
-  const { preset, onClose, onStart } = props;
-  const { theme } = useTheme();
-  const visible = preset !== null;
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-      accessibilityViewIsModal
-    >
-      <Pressable
-        accessibilityLabel="プリセット詳細を閉じる"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}
-      >
-        <View
-          onStartShouldSetResponder={() => true}
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.colors.surface.elevated,
-              borderTopLeftRadius: theme.radius.xl,
-              borderTopRightRadius: theme.radius.xl,
-              paddingTop: theme.spacing.lg,
-              paddingHorizontal: theme.spacing.lg,
-              paddingBottom: theme.spacing['2xl'],
-            },
-          ]}
-          testID="home-preset-sheet"
-        >
-          {preset ? (
-            <View>
-              <Text
-                accessibilityRole="header"
-                style={{
-                  color: theme.colors.fg.primary,
-                  fontSize: theme.typography.h2.size,
-                  lineHeight: theme.typography.h2.lineHeight,
-                  fontWeight: theme.typography.h2.weight,
-                }}
-              >
-                {preset.label}
-              </Text>
-              <View
-                style={{
-                  height: 1,
-                  backgroundColor: theme.colors.border.subtle,
-                  marginVertical: theme.spacing.md,
-                }}
-              />
-              <Text
-                style={{
-                  color: theme.colors.fg.secondary,
-                  fontSize: theme.typography.body.size,
-                  lineHeight: theme.typography.body.lineHeight,
-                  marginBottom: theme.spacing.sm,
-                }}
-              >
-                含まれる訓練：
-              </Text>
-              <View>
-                {preset.steps.map((step, i) => (
-                  <Text
-                    key={`${step.method}-${i}`}
-                    testID={`home-preset-sheet-step-${i}`}
-                    style={{
-                      color: theme.colors.fg.primary,
-                      fontSize: theme.typography.body.size,
-                      lineHeight: theme.typography.body.lineHeight,
-                      marginTop: 4,
-                    }}
-                  >
-                    {i + 1}. {presetMethodLabel(step.method)}（{step.durationSec} 秒
-                    {step.method === 'chunk' && step.params?.chunkSize
-                      ? `、${step.params.chunkSize} 文節`
-                      : ''}
-                    {step.params?.cpm ? `、${step.params.cpm} CPM` : ''}
-                    ）
-                  </Text>
-                ))}
-              </View>
-              <View
-                style={{
-                  height: 1,
-                  backgroundColor: theme.colors.border.subtle,
-                  marginVertical: theme.spacing.md,
-                }}
-              />
-              <Text
-                style={{
-                  color: theme.colors.fg.secondary,
-                  fontSize: theme.typography.body.size,
-                  lineHeight: theme.typography.body.lineHeight,
-                }}
-              >
-                所要時間：{formatPresetDuration(preset)}
-              </Text>
-              {preset.recommendation ? (
-                <Text
-                  style={{
-                    color: theme.colors.fg.muted,
-                    fontSize: theme.typography.caption.size,
-                    lineHeight: theme.typography.caption.lineHeight,
-                    marginTop: 2,
-                  }}
-                >
-                  推奨：{preset.recommendation}
-                </Text>
-              ) : null}
-              <View style={{ height: theme.spacing.xl }} />
-              <Button
-                testID="home-preset-sheet-start"
-                label="開始する"
-                variant="primary"
-                size="lg"
-                fullWidth
-                onPress={() => onStart(preset)}
-              />
-              <View style={{ height: 8 }} />
-              <Button
-                testID="home-preset-sheet-cancel"
-                label="キャンセル"
-                variant="ghost"
-                size="lg"
-                fullWidth
-                onPress={onClose}
-              />
-            </View>
-          ) : null}
-        </View>
-      </Pressable>
-    </Modal>
   );
 }
 
@@ -522,21 +529,22 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
   },
-  cardActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
   collapsibleHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  sheet: {
-    width: '100%',
+  dragHandle: {
+    width: 32,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    borderRadius: 8,
   },
 });

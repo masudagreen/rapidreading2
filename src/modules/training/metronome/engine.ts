@@ -22,10 +22,10 @@ export const MIN_BPM = 60;
 export const MAX_BPM = 240;
 export const BPM_STEP = 10;
 
-/** 既定設定。仕様書 11 章 Settings.metronome の既定に準拠（120 BPM、中、OFF）。 */
+/** 既定設定。60 BPM・中音量・OFF。 */
 export const DEFAULT_METRONOME: MetronomeSettings = {
   enabled: false,
-  bpm: 120,
+  bpm: 60,
   volume: 'M',
 };
 

@@ -9,7 +9,7 @@
  *   - idiom：英熟語版、同様にレビュー → サマリー
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { TargetMode } from '@/components';
@@ -24,6 +24,7 @@ import {
 import { recordSession, type Session } from '@/modules/reading/sessions';
 import {
   DEFAULT_READING_SETTINGS,
+  getTrainingSettings,
   loadReadingSettings,
   saveReadingSettings,
   type ReadingSettings,
@@ -46,7 +47,10 @@ interface RunSummary {
 const VOCAB_BATCH_SIZE = 12;
 
 export default function EyeWarmupScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'running' : 'setup');
   const [pattern, setPattern] = useState<EyePattern>('vertical');
   const [totalSets, setTotalSets] = useState<number>(3);
   const [targetMode, setTargetMode] = useState<TargetMode>('mark');
@@ -69,12 +73,24 @@ export default function EyeWarmupScreen(): React.ReactElement {
       if (!cancelled) {
         setSettings(loaded);
         setHydrated(true);
+        const ts = getTrainingSettings(loaded);
+        if (ts.eyePattern) setPattern(ts.eyePattern);
+        if (typeof ts.eyeSets === 'number') setTotalSets(ts.eyeSets);
+        if (ts.eyeTargetMode) setTargetMode(ts.eyeTargetMode);
+        if (isDirect) {
+          if (loaded.metronome.enabled) {
+            void getDefaultAudioBackend().prime();
+          }
+          startedAtRef.current = new Date().toISOString();
+          setVocabWords(loadVocabBatch(ts.eyeTargetMode ?? 'mark'));
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storage, isDirect]);
 
   const updateSettings = (next: ReadingSettings): void => {
     setSettings(next);
@@ -162,7 +178,11 @@ export default function EyeWarmupScreen(): React.ReactElement {
     setRunSummary(null);
     setReviewResult(null);
     setRecorded(false);
-    setPhase('setup');
+    if (isDirect) {
+      goRunning();
+    } else {
+      setPhase('setup');
+    }
   };
 
   // 眼筋トレ：セッション履歴記録（マークモードのみ即時記録、vocab はサマリー到達時）

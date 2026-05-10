@@ -1,5 +1,11 @@
 export {
   METHOD_CATALOG,
+  adjustStepDuration,
+  builderStepsFromPresetSteps,
+  BUILDER_DURATION_MAX,
+  BUILDER_DURATION_MIN,
+  BUILDER_DURATION_STEP,
+  clampStepDuration,
   makeStepFromCatalog,
   moveStep,
   removeStep,

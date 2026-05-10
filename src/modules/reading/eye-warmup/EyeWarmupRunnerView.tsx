@@ -12,7 +12,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button, IconButton, SafeAreaContainer, type TargetMode } from '@/components';
+import {
+  Button,
+  IconButton,
+  SafeAreaContainer,
+  TrainingFooter,
+  type TargetMode,
+} from '@/components';
 import {
   toggleEnabled,
   type MetronomeSettings,
@@ -248,8 +254,18 @@ export function EyeWarmupRunnerView(
   };
 
   const remainSec = Math.max(0, Math.ceil(phaseRemainingMs(runState, nowMs()) / 1000));
-  const remainSetSec = runState.phase === 'running' ? remainSec : 0;
   const restSec = runState.phase === 'resting' ? remainSec : 0;
+
+  // セッション全体の残り秒数 / 進捗（v1.3）
+  // 1 セット = 30 秒、休憩 = REST_DURATION_MS。最後のセットの後に休憩は無い。
+  const SET_SEC = 30;
+  const REST_SEC = Math.round(REST_DURATION_MS / 1000);
+  const totalSessionSec =
+    runState.totalSets * SET_SEC + Math.max(0, runState.totalSets - 1) * REST_SEC;
+  const elapsedSec = Math.max(0, Math.round((nowMs() - startedAtRef.current) / 1000));
+  const totalRemainingSec = Math.max(0, totalSessionSec - elapsedSec);
+  const totalProgressRatio =
+    totalSessionSec > 0 ? Math.min(1, elapsedSec / totalSessionSec) : 0;
 
   // 中央からの実ピクセル位置（縦方向は画面ギリギリまで使う：ターゲットの実半径と
   // 安全マージンだけ控える）。横は vocab モードのテキスト幅を考慮して既存比率を維持。
@@ -261,11 +277,7 @@ export function EyeWarmupRunnerView(
 
   const isFinished = runState.phase === 'finished';
 
-  // 必要な値だけメモ化
-  const metronomeLabel = useMemo(
-    () => (localMetronome.enabled ? `♪ ${localMetronome.bpm} BPM` : '♪ OFF'),
-    [localMetronome],
-  );
+  // metronomeLabel は v1.3 で TrainingFooter に置換
 
   return (
     <SafeAreaContainer
@@ -353,29 +365,20 @@ export function EyeWarmupRunnerView(
         </IconButton>
       </View>
 
-      {/* フッターオーバーレイ：表示テキストは背景透明、メトロノームトグルは前面 */}
-      <View
-        style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}
-        pointerEvents="box-none"
-      >
-        <Text
-          testID="eye-runner-meta"
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={`セット ${runState.setIndex} / ${runState.totalSets}、残り ${remainSetSec} 秒`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            textAlign: 'center',
-            letterSpacing: 0.5,
-          }}
+      {/* フッター（v1.3：共通 TrainingFooter） */}
+      <TrainingFooter
+        testID="eye-runner-footer"
+        remainingSec={totalRemainingSec}
+        progressRatio={totalProgressRatio}
+        soundEnabled={localMetronome.enabled}
+        onToggleSound={handleToggleMetronome}
+      />
+      {/* vocab モード時の出題済み単語数（フッターの上に重ねる） */}
+      {isVocab ? (
+        <View
+          pointerEvents="none"
+          style={styles.encounteredOverlay}
         >
-          セット {runState.setIndex} / {runState.totalSets} ・ 残り {remainSetSec} 秒
-        </Text>
-
-        {/* v1.1: vocab モード時の出題済み単語数 */}
-        {isVocab ? (
           <Text
             testID="eye-runner-encountered-count"
             accessibilityLabel={`出題済み単語 ${encounteredWordIdsRef.current.size} 件`}
@@ -385,37 +388,13 @@ export function EyeWarmupRunnerView(
               lineHeight: theme.typography.micro.lineHeight,
               fontWeight: theme.typography.micro.weight,
               textAlign: 'center',
-              marginTop: 4,
               letterSpacing: 0.5,
             }}
           >
             📚 {encounteredWordIdsRef.current.size}
           </Text>
-        ) : null}
-
-        <View style={styles.metronomeRow} pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
-            accessibilityState={{ checked: localMetronome.enabled }}
-            onPress={handleToggleMetronome}
-            testID="eye-runner-metronome-toggle"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.metronomePress}
-          >
-            <Text
-              style={{
-                color: theme.colors.training.fgDim,
-                fontSize: theme.typography.micro.size,
-                lineHeight: theme.typography.micro.lineHeight,
-                fontWeight: theme.typography.micro.weight,
-              }}
-            >
-              {metronomeLabel}
-            </Text>
-          </Pressable>
         </View>
-      </View>
+      ) : null}
 
       {/* 休憩オーバーレイ（screens.md 6.3） */}
       {runState.phase === 'resting' ? (
@@ -537,25 +516,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     textAlign: 'center',
   },
-  footer: {
+  encounteredOverlay: {
     position: 'absolute',
-    bottom: 0,
+    bottom: 100,
     left: 0,
     right: 0,
-    paddingBottom: 24,
-  },
-  metronomeRow: {
     alignItems: 'center',
-    marginTop: 6,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  metronomePress: {
-    minHeight: 44,
-    minWidth: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,

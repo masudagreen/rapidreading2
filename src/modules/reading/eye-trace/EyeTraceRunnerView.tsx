@@ -75,11 +75,11 @@ const MARK_DIAMETER = 24;
 const FIELD_RATIO_X = 0.4;
 /** ターゲットが端に達するときに残す安全マージン。 */
 const FIELD_SAFE_MARGIN = 8;
-/** 速度倍率の標準値（v1.2: 旧 1.0 → 2.0）。 */
+/** 速度倍率の標準値。 */
 export const DEFAULT_TRACE_SPEED_SCALE = 2;
-/** 速度倍率の上限。 */
-export const MAX_TRACE_SPEED_SCALE = 4;
-/** 速度倍率の下限（旧来の通常速度）。 */
+/** 速度倍率の上限（v1.3: 4 → 10）。 */
+export const MAX_TRACE_SPEED_SCALE = 10;
+/** 速度倍率の下限。 */
 export const MIN_TRACE_SPEED_SCALE = 1;
 /** 完了演出後にコールバックを呼ぶまでの待ち時間。 */
 const COMPLETION_HOLD_MS = 600;
@@ -120,6 +120,9 @@ export function EyeTraceRunnerView(
     w: 320,
     h: 480,
   });
+  // v1.3: pointAt に渡す物理可動域（pt）。レイアウト後に正しい値が入る。
+  const fieldHalfWRef = useRef<number>(160);
+  const fieldHalfHRef = useRef<number>(220);
   const [localMetronome, setLocalMetronome] =
     useState<MetronomeSettings>(metronome);
   useEffect(() => setLocalMetronome(metronome), [metronome]);
@@ -186,7 +189,14 @@ export function EyeTraceRunnerView(
         const prevElapsed = lastElapsedRef.current;
         const pat = currentPattern(stateNow);
         const effectiveScale = reduceMotion ? speedScale * 0.5 : speedScale;
-        const point = pointAt(pat, elapsed, prevElapsed, effectiveScale);
+        // v1.3: 描画領域の実サイズを渡し、方向に依らず物理速度を一定にする。
+        // 物理可動域 = 2 × halfW / halfH（pos = -1..+1 が ±half にマップされる）。
+        const physW = Math.max(40, fieldHalfWRef.current * 2);
+        const physH = Math.max(40, fieldHalfHRef.current * 2);
+        const point = pointAt(pat, elapsed, prevElapsed, effectiveScale, {
+          width: physW,
+          height: physH,
+        });
         setPos({ x: point.x, y: point.y });
         // 軌跡の節目で次の単語に
         if (point.milestone && prevElapsed >= 0) {
@@ -287,19 +297,34 @@ export function EyeTraceRunnerView(
     ? Math.max(20, fieldSize.w / 2 - MARK_DIAMETER / 2 - FIELD_SAFE_MARGIN)
     : fieldSize.w * FIELD_RATIO_X;
   const fieldHalfH = Math.max(20, fieldSize.h / 2 - targetH / 2 - FIELD_SAFE_MARGIN);
+  fieldHalfWRef.current = fieldHalfW;
+  fieldHalfHRef.current = fieldHalfH;
   const targetTx = Math.round(fieldSize.w / 2 - targetW / 2 + pos.x * fieldHalfW);
   const targetTy = Math.round(fieldSize.h / 2 - targetH / 2 + pos.y * fieldHalfH);
 
   const isFinished = engineState.phase === 'finished';
-  const remainSec = Math.max(0, Math.ceil(remainingMs(engineState, nowMs()) / 1000));
-  const patternIdx = currentPatternIndex(engineState);
-  const patternName = patternLabel(currentPattern(engineState));
+  const tNow = nowMs();
+  const remainSec = Math.max(0, Math.ceil(remainingMs(engineState, tNow) / 1000));
+  // v1.3: 全周の終わりまでの残り秒数を表示
+  const totalRemainingSec = useMemo(() => {
+    const remainingPatternsInThisLap =
+      TOTAL_PATTERNS - currentPatternIndex(engineState) - 1;
+    const remainingLaps = engineState.totalLaps - engineState.lap;
+    const fullSecsLeft =
+      remainingPatternsInThisLap * 15 + remainingLaps * TOTAL_PATTERNS * 15;
+    return remainSec + fullSecsLeft;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineState, remainSec]);
+  // セッション全体（全周）の進捗 0..1
+  const totalDurSec = engineState.totalLaps * TOTAL_PATTERNS * 15;
+  const progressRatio = totalDurSec > 0
+    ? Math.max(0, Math.min(1, 1 - totalRemainingSec / totalDurSec))
+    : 0;
+  // 未使用警告抑止のための参照（互換性のため patternLabel は残す）
+  void currentPatternIndex(engineState);
+  void patternLabel(currentPattern(engineState));
 
-  const metronomeLabel = useMemo(
-    () =>
-      localMetronome.enabled ? `♪ ${localMetronome.bpm} BPM` : '♪ OFF',
-    [localMetronome],
-  );
+  const soundLabel = localMetronome.enabled ? 'Sound ON' : 'Sound OFF';
 
   const currentWordEn = words.length > 0 ? (words[wordIdx % words.length]?.en ?? '') : '';
 
@@ -385,23 +410,8 @@ export function EyeTraceRunnerView(
         ) : null}
       </View>
 
-      {/* 上部オーバーレイ：パターン名（テキストのみ）と × ボタン（タップ要素は前面） */}
+      {/* 上部オーバーレイ：v1.3 でパターン名は削除。× ボタンのみ。 */}
       <View style={styles.topBar} pointerEvents="box-none">
-        <Text
-          testID="trace-runner-pattern-name"
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={`パターン ${patternIdx + 1} / ${TOTAL_PATTERNS}、${patternName}`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            letterSpacing: 0.5,
-            paddingLeft: theme.spacing.lg,
-          }}
-        >
-          {patternName}
-        </Text>
         <View style={{ flex: 1 }} />
         <IconButton
           accessibilityLabel="訓練を中断"
@@ -423,7 +433,7 @@ export function EyeTraceRunnerView(
         </IconButton>
       </View>
 
-      {/* フッターオーバーレイ：進捗テキストは背景透明、メトロノームトグルは前面 */}
+      {/* フッターオーバーレイ（v1.3）：残り秒数 / Sound ON/OFF / 残り時間バー */}
       <View
         style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}
         pointerEvents="box-none"
@@ -431,21 +441,65 @@ export function EyeTraceRunnerView(
         <Text
           testID="trace-runner-progress"
           accessibilityRole="progressbar"
-          accessibilityLabel={`${engineState.totalLaps} 周中の ${engineState.lap} 周目、パターン ${patternIdx + 1} / ${TOTAL_PATTERNS}、残り ${remainSec} 秒`}
+          accessibilityLabel={`残り ${totalRemainingSec} 秒`}
           style={{
             color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
+            fontSize: theme.typography.h2.size,
+            lineHeight: theme.typography.h2.lineHeight,
+            fontWeight: theme.typography.h2.weight,
             textAlign: 'center',
             letterSpacing: 0.5,
           }}
         >
-          {engineState.lap}/{engineState.totalLaps} 周 ・ パターン{' '}
-          {patternIdx + 1}/{TOTAL_PATTERNS} ・ 残り {remainSec} 秒
+          {totalRemainingSec}
         </Text>
-
-        {isMark ? null : (
+        <View style={styles.metronomeRow} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
+            accessibilityState={{ checked: localMetronome.enabled }}
+            onPress={handleToggleMetronome}
+            testID="trace-runner-metronome-toggle"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.metronomePress}
+          >
+            <Text
+              testID="trace-runner-sound-label"
+              style={{
+                color: theme.colors.training.fgDim,
+                fontSize: theme.typography.micro.size,
+                lineHeight: theme.typography.micro.lineHeight,
+                fontWeight: theme.typography.micro.weight,
+              }}
+            >
+              {soundLabel}
+            </Text>
+          </Pressable>
+        </View>
+        {/* 残り時間プログレスバー */}
+        <View
+          accessibilityElementsHidden
+          aria-hidden
+          style={[
+            styles.progressBarBg,
+            {
+              backgroundColor: theme.colors.border.subtle,
+              marginTop: theme.spacing.md,
+            },
+          ]}
+          testID="trace-runner-progress-bar"
+        >
+          <View
+            style={[
+              styles.progressBarFill,
+              {
+                width: `${Math.round(progressRatio * 100)}%`,
+                backgroundColor: theme.colors.accent.primary,
+              },
+            ]}
+          />
+        </View>
+        {!isMark && encounteredCount > 0 ? (
           <Text
             testID="trace-runner-encountered-count"
             accessibilityLabel={`出題済み単語 ${encounteredCount} 件`}
@@ -461,30 +515,7 @@ export function EyeTraceRunnerView(
           >
             📚 {encounteredCount}
           </Text>
-        )}
-
-        <View style={styles.metronomeRow} pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
-            accessibilityState={{ checked: localMetronome.enabled }}
-            onPress={handleToggleMetronome}
-            testID="trace-runner-metronome-toggle"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.metronomePress}
-          >
-            <Text
-              style={{
-                color: theme.colors.training.fgDim,
-                fontSize: theme.typography.micro.size,
-                lineHeight: theme.typography.micro.lineHeight,
-                fontWeight: theme.typography.micro.weight,
-              }}
-            >
-              {metronomeLabel}
-            </Text>
-          </Pressable>
-        </View>
+        ) : null}
       </View>
 
       {/* 完走オーバーレイ */}
@@ -583,5 +614,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
+  },
+  progressBarBg: {
+    width: '100%',
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
   },
 });

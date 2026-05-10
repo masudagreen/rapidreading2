@@ -7,7 +7,7 @@
  *   レビュー画面はスキップして直接サマリーへ
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { SAMPLE_TEXTS } from '@/data/texts/samples';
@@ -19,6 +19,7 @@ import {
 import { recordSession, type Session } from '@/modules/reading/sessions';
 import {
   DEFAULT_READING_SETTINGS,
+  getTrainingSettings,
   loadReadingSettings,
   saveReadingSettings,
   type ReadingSettings,
@@ -48,8 +49,12 @@ const DEFAULT_FLASH: TachistFlashMs = 200;
 const DEFAULT_ROUNDS: TachistRoundCount = 10;
 
 export default function TachistScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
-  const [mode, setMode] = useState<TachistMode>('en');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'running' : 'setup');
+  // v1.3: 英単語機能はデフォルト OFF。タキストは日本語モードを既定とする。
+  const [mode, setMode] = useState<TachistMode>('ja');
   const [flashMs, setFlashMs] = useState<TachistFlashMs>(DEFAULT_FLASH);
   const [rounds, setRounds] = useState<TachistRoundCount>(DEFAULT_ROUNDS);
   const [settings, setSettings] = useState<ReadingSettings>(DEFAULT_READING_SETTINGS);
@@ -74,12 +79,20 @@ export default function TachistScreen(): React.ReactElement {
         setSettings(loaded);
         setToeicLevel(vocabulary.getCurrentLevel());
         setHydrated(true);
+        const ts = getTrainingSettings(loaded);
+        if (ts.tachistMode) setMode(ts.tachistMode);
+        if (ts.tachistFlashMs) setFlashMs(ts.tachistFlashMs);
+        if (typeof ts.tachistRounds === 'number')
+          setRounds(ts.tachistRounds as TachistRoundCount);
+        if (isDirect && loaded.metronome.enabled) {
+          void getDefaultAudioBackend().prime();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [storage, isDirect]);
 
   // setup に戻る度に最新 toeic レベルを反映
   useEffect(() => {
@@ -130,7 +143,11 @@ export default function TachistScreen(): React.ReactElement {
     setRunSummary(null);
     setReviewResult(null);
     setRecorded(false);
-    setPhase('setup');
+    if (isDirect) {
+      goRunning();
+    } else {
+      setPhase('setup');
+    }
   };
 
   const goRunning = (): void => {

@@ -51,8 +51,8 @@ describe('TachistoscopeRunnerView', () => {
     );
     expect(screen.getByTestId('tachist-runner-root')).toBeTruthy();
     expect(screen.getByTestId('tachist-runner-center')).toBeTruthy();
-    expect(screen.getByTestId('tachist-runner-progress')).toBeTruthy();
-    expect(screen.getByTestId('tachist-runner-meta')).toBeTruthy();
+    expect(screen.getByTestId('tachist-runner-footer')).toBeTruthy();
+    expect(screen.getByTestId('tachist-runner-footer-remaining')).toBeTruthy();
   });
 
   test('× で onAbort', () => {
@@ -80,7 +80,7 @@ describe('TachistoscopeRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    expect(screen.getByTestId('tachist-runner-progress')).toBeTruthy();
-    expect(screen.getByTestId('tachist-runner-meta')).toBeTruthy();
+    expect(screen.getByTestId('tachist-runner-footer')).toBeTruthy();
+    expect(screen.getByTestId('tachist-runner-footer-remaining')).toBeTruthy();
   });
 });

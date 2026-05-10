@@ -44,15 +44,14 @@ describe('HomeTab — Sprint 6 訓練カード（折りたたみ展開後）', (
     expect(screen.getByTestId('home-start-rsvp')).toBeTruthy();
     expect(screen.getByTestId('home-start-chunk')).toBeTruthy();
     expect(screen.getByTestId('home-preset-card-try-3min')).toBeTruthy();
-    expect(screen.getByTestId('hello-world')).toBeTruthy();
   });
 
-  test('Sprint 7：4 種プリセットがすべて表示される', () => {
+  test('v1.3：3 種のおすすめプリセット（単語フォーカス除外）', () => {
     renderHome();
     expect(screen.getByTestId('home-preset-card-try-3min')).toBeTruthy();
     expect(screen.getByTestId('home-preset-card-standard-5min')).toBeTruthy();
     expect(screen.getByTestId('home-preset-card-deep-10min')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-card-word-focus')).toBeTruthy();
+    expect(screen.queryByTestId('home-preset-card-word-focus')).toBeNull();
   });
 
   test('Sprint 7：自由組み立て導線', () => {

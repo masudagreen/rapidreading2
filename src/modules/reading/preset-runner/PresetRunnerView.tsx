@@ -21,6 +21,10 @@ import { DEFAULT_SAMPLE_ID, SAMPLE_TEXTS } from '@/data/texts/samples';
 import { ChunkRunnerView } from '@/modules/reading/chunk/ChunkRunnerView';
 import { EyeWarmupRunnerView } from '@/modules/reading/eye-warmup/EyeWarmupRunnerView';
 import type { EyePattern } from '@/modules/reading/eye-warmup/patterns';
+import {
+  DEFAULT_TRACE_SPEED_SCALE,
+  EyeTraceRunnerView,
+} from '@/modules/reading/eye-trace';
 import { interleaveVocabulary } from '@/modules/reading/interleave';
 import { MetaGuidingRunnerView } from '@/modules/reading/meta-guiding/MetaGuidingRunnerView';
 import {
@@ -266,7 +270,8 @@ export function PresetRunnerView(
 
     if (stepIndex + 1 < preset.steps.length && !aborted) {
       setStepIndex(stepIndex + 1);
-      setPhase('countdown');
+      // v1.3: 2 ステップ目以降はカウントダウンをスキップ。
+      setPhase('running');
     } else {
       const nextWordsTotal = accumulatedWords.length + stepWords.length;
       if (nextWordsTotal === 0 || aborted) {
@@ -389,6 +394,25 @@ export function PresetRunnerView(
             )
           }
           onCompleted={(s) => handleStepCompleted(s, false)}
+        />
+      );
+    }
+    if (currentStep.method === 'trace') {
+      const laps = currentStep.params?.traceLaps ?? 1;
+      const targetMode = currentStep.params?.traceTargetMode ?? 'mark';
+      const speedScale =
+        currentStep.params?.traceSpeedScale ?? DEFAULT_TRACE_SPEED_SCALE;
+      return (
+        <EyeTraceRunnerView
+          totalLaps={laps}
+          words={[]}
+          metronome={settings.metronome}
+          speedScale={speedScale}
+          targetMode={targetMode}
+          onAbort={() => handleStepCompleted({ avgCpm: 0, durationMs: 0 }, true)}
+          onCompleted={(s) =>
+            handleStepCompleted({ avgCpm: 0, durationMs: s.durationMs }, false)
+          }
         />
       );
     }

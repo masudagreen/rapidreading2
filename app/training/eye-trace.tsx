@@ -9,7 +9,7 @@
  * Session.avgCpm は常に 0（CPM を持たない訓練、仕様書 機能 20）。
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { TargetMode, VocabKindValue } from '@/components';
@@ -28,6 +28,7 @@ import {
 import { recordSession, type Session } from '@/modules/reading/sessions';
 import {
   DEFAULT_READING_SETTINGS,
+  getTrainingSettings,
   loadReadingSettings,
   saveReadingSettings,
   type ReadingSettings,
@@ -62,10 +63,13 @@ const TOEIC_LEVEL_LABEL: Record<vocabulary.TOEICLevel | 'all', string> = {
 };
 
 export default function EyeTraceScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'running' : 'setup');
   const [totalLaps, setTotalLaps] = useState<number>(1);
-  // v1.2: 眼筋と揃え mark / word / idiom。既定 word（旧 vocabKind=any のうち word 寄り）。
-  const [targetMode, setTargetMode] = useState<TargetMode>('word');
+  // v1.3: 既定 mark（マーク。語彙レビューなし）。
+  const [targetMode, setTargetMode] = useState<TargetMode>('mark');
   const isMark = targetMode === 'mark';
   const [reviewOnAbort, setReviewOnAbort] = useState<boolean>(true);
   const [speedScale, setSpeedScale] = useState<number>(DEFAULT_TRACE_SPEED_SCALE);
@@ -96,12 +100,29 @@ export default function EyeTraceScreen(): React.ReactElement {
       if (!cancelled) {
         setSettings(loaded);
         setHydrated(true);
+        const ts = getTrainingSettings(loaded);
+        if (ts.traceLaps) setTotalLaps(ts.traceLaps);
+        if (ts.traceTargetMode) setTargetMode(ts.traceTargetMode);
+        if (typeof ts.traceSpeedScale === 'number')
+          setSpeedScale(ts.traceSpeedScale);
+        if (isDirect) {
+          if (loaded.metronome.enabled) {
+            void getDefaultAudioBackend().prime();
+          }
+          startedAtRef.current = new Date().toISOString();
+          const tm = ts.traceTargetMode ?? 'mark';
+          if (tm !== 'mark') {
+            const kind: VocabKindValue = tm === 'idiom' ? 'idiom' : 'word';
+            setVocabWords(loadVocabBatch(kind));
+          }
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storage, isDirect]);
 
   const updateSettings = (next: ReadingSettings): void => {
     setSettings(next);
@@ -204,7 +225,11 @@ export default function EyeTraceScreen(): React.ReactElement {
     setRunSummary(null);
     setReviewResult(null);
     setRecorded(false);
-    setPhase('setup');
+    if (isDirect) {
+      goRunning();
+    } else {
+      setPhase('setup');
+    }
   };
 
   const recordTraceSession = (

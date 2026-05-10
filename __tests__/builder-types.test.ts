@@ -3,6 +3,9 @@
  */
 
 import {
+  adjustStepDuration,
+  BUILDER_DURATION_STEP,
+  clampStepDuration,
   makeStepFromCatalog,
   METHOD_CATALOG,
   moveStep,
@@ -13,11 +16,11 @@ import {
 } from '@/modules/reading/builder';
 
 describe('METHOD_CATALOG', () => {
-  test('5 つの手法が登録されている', () => {
-    expect(METHOD_CATALOG.length).toBe(5);
+  test('v1.3：6 つの手法が登録（trace を含む）', () => {
+    expect(METHOD_CATALOG.length).toBe(6);
     const methods = METHOD_CATALOG.map((e) => e.method);
     expect(methods).toEqual(
-      expect.arrayContaining(['rsvp', 'chunk', 'meta', 'tachist', 'eye']),
+      expect.arrayContaining(['rsvp', 'chunk', 'meta', 'tachist', 'eye', 'trace']),
     );
   });
 
@@ -96,6 +99,50 @@ describe('totalBuilderDuration', () => {
 
   test('空配列は 0', () => {
     expect(totalBuilderDuration([])).toBe(0);
+  });
+});
+
+describe('clampStepDuration（v1.3：5 秒刻み）', () => {
+  test('5 秒刻みに丸める', () => {
+    expect(clampStepDuration(7)).toBe(5);
+    expect(clampStepDuration(8)).toBe(10);
+    expect(clampStepDuration(123)).toBe(125);
+  });
+
+  test('下限・上限にクランプ', () => {
+    expect(clampStepDuration(0)).toBe(5);
+    expect(clampStepDuration(-100)).toBe(5);
+    expect(clampStepDuration(99999)).toBe(1800);
+  });
+
+  test('NaN は下限', () => {
+    expect(clampStepDuration(Number.NaN)).toBe(5);
+  });
+});
+
+describe('adjustStepDuration（5 秒刻みで増減）', () => {
+  test('+1 で 5 秒増える', () => {
+    const arr: BuilderStep[] = [
+      { uid: 'a', method: 'rsvp', durationSec: 60 },
+    ];
+    const next = adjustStepDuration(arr, 0, 1);
+    expect(next[0]?.durationSec).toBe(60 + BUILDER_DURATION_STEP);
+  });
+
+  test('-2 で 10 秒減る', () => {
+    const arr: BuilderStep[] = [
+      { uid: 'a', method: 'rsvp', durationSec: 60 },
+    ];
+    const next = adjustStepDuration(arr, 0, -2);
+    expect(next[0]?.durationSec).toBe(50);
+  });
+
+  test('下限以下にクランプ', () => {
+    const arr: BuilderStep[] = [
+      { uid: 'a', method: 'rsvp', durationSec: 5 },
+    ];
+    const next = adjustStepDuration(arr, 0, -10);
+    expect(next[0]?.durationSec).toBe(5);
   });
 });
 

@@ -57,7 +57,8 @@ describe('EyeWarmupRunnerView', () => {
     );
     expect(screen.getByTestId('eye-runner-root')).toBeTruthy();
     expect(screen.getByTestId('eye-runner-field')).toBeTruthy();
-    expect(screen.getByTestId('eye-runner-meta')).toBeTruthy();
+    expect(screen.getByTestId('eye-runner-footer')).toBeTruthy();
+    expect(screen.getByTestId('eye-runner-footer-remaining')).toBeTruthy();
   });
 
   test('× ボタンで onAbort', () => {
@@ -87,7 +88,7 @@ describe('EyeWarmupRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    fireEvent.press(screen.getByTestId('eye-runner-metronome-toggle'));
+    fireEvent.press(screen.getByTestId('eye-runner-footer-sound-toggle'));
     expect(onChange).toHaveBeenCalled();
     expect(onChange.mock.calls[0]?.[0].enabled).toBe(true);
   });

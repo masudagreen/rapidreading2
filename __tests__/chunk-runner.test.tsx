@@ -59,8 +59,8 @@ describe('ChunkRunnerView', () => {
     );
     expect(screen.getByTestId('chunk-runner-root')).toBeTruthy();
     expect(screen.getByTestId('chunk-runner-word')).toBeTruthy();
-    expect(screen.getByTestId('chunk-runner-progress')).toBeTruthy();
-    expect(screen.getByTestId('chunk-runner-meta')).toBeTruthy();
+    expect(screen.getByTestId('chunk-runner-footer')).toBeTruthy();
+    expect(screen.getByTestId('chunk-runner-footer-remaining')).toBeTruthy();
   });
 
   test('× ボタンで onAbort が呼ばれる', () => {
@@ -109,13 +109,13 @@ describe('ChunkRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    fireEvent.press(screen.getByTestId('chunk-runner-metronome-toggle'));
+    fireEvent.press(screen.getByTestId('chunk-runner-footer-sound-toggle'));
     expect(onMetronomeChange).toHaveBeenCalledTimes(1);
     const arg = onMetronomeChange.mock.calls[0]?.[0];
     expect(arg?.enabled).toBe(true);
   });
 
-  test('CPM 値がフッターに表示される', () => {
+  test('v1.3：フッターに残り秒数（数字のみ）が表示される', () => {
     renderWith(
       <ChunkRunnerView
         chunks={['主人は 時々']}
@@ -126,13 +126,7 @@ describe('ChunkRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    const meta = screen.getByTestId('chunk-runner-meta');
-    // 子要素配列を再帰的に文字列化して検証
-    const flatten = (n: unknown): string => {
-      if (Array.isArray(n)) return n.map(flatten).join('');
-      if (n === null || n === undefined || typeof n === 'boolean') return '';
-      return String(n);
-    };
-    expect(flatten(meta.props.children)).toContain('450 CPM');
+    const remaining = screen.getByTestId('chunk-runner-footer-remaining');
+    expect(String(remaining.props.children)).toMatch(/^\d+$/);
   });
 });

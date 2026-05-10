@@ -2,7 +2,7 @@
  * 視幅拡大訓練 Expo Router エントリポイント（機能 4 / Sprint 6）。
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { SAMPLE_TEXTS, DEFAULT_SAMPLE_ID, type SampleText } from '@/data/texts/samples';
@@ -13,6 +13,7 @@ import { chunkJapanese } from '@/modules/reading/rsvp/chunker';
 import { recordSession, type Session } from '@/modules/reading/sessions';
 import {
   DEFAULT_READING_SETTINGS,
+  getTrainingSettings,
   loadReadingSettings,
   saveReadingSettings,
   type ReadingSettings,
@@ -30,7 +31,10 @@ interface RunSummary {
 }
 
 export default function PeripheralScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'running' : 'setup');
   const [sampleId, setSampleId] = useState<string>(DEFAULT_SAMPLE_ID);
   const [width, setWidth] = useState<PeripheralWidth>(2);
   const [settings, setSettings] = useState<ReadingSettings>(DEFAULT_READING_SETTINGS);
@@ -49,12 +53,18 @@ export default function PeripheralScreen(): React.ReactElement {
       if (!cancelled) {
         setSettings(loaded);
         setHydrated(true);
+        if (loaded.sampleId) setSampleId(loaded.sampleId);
+        const ts = getTrainingSettings(loaded);
+        if (ts.peripheralSpan) setWidth(ts.peripheralSpan as PeripheralWidth);
+        if (isDirect && loaded.metronome.enabled) {
+          void getDefaultAudioBackend().prime();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [storage, isDirect]);
 
   const updateSettings = (next: ReadingSettings): void => {
     setSettings(next);
@@ -72,7 +82,11 @@ export default function PeripheralScreen(): React.ReactElement {
     setRunSummary(null);
     setRecorded(false);
     setSessionId(`peripheral-${Date.now()}`);
-    setPhase('setup');
+    if (isDirect) {
+      goRunning();
+    } else {
+      setPhase('setup');
+    }
   };
 
   const goRunning = (): void => {

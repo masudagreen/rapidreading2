@@ -15,7 +15,7 @@
  *   - 中断（× / 一時停止 → 終了）時は最後の位置を保持
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { SAMPLE_TEXTS, DEFAULT_SAMPLE_ID, type SampleText } from '@/data/texts/samples';
@@ -50,7 +50,10 @@ interface RunSummary {
 const POSITION_SAVE_DEBOUNCE_MS = 1000;
 
 export default function RsvpScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'countdown' : 'setup');
   const [settings, setSettings] = useState<ReadingSettings>(DEFAULT_READING_SETTINGS);
   const [hydrated, setHydrated] = useState(false);
   const [sampleId, setSampleId] = useState<string>(DEFAULT_SAMPLE_ID);
@@ -77,12 +80,17 @@ export default function RsvpScreen(): React.ReactElement {
       if (!cancelled) {
         setSettings(loaded);
         setHydrated(true);
+        // 共通サンプル文設定が保存されていればそれを使う
+        if (loaded.sampleId) setSampleId(loaded.sampleId);
+        if (isDirect && loaded.metronome.enabled) {
+          void getDefaultAudioBackend().prime();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [storage, isDirect]);
 
   const updateSettings = (next: ReadingSettings): void => {
     setSettings(next);
@@ -154,7 +162,12 @@ export default function RsvpScreen(): React.ReactElement {
     setRunSummary(null);
     setRecorded(false);
     setStartPosition(0);
-    setPhase('setup');
+    if (isDirect) {
+      // direct 起動では setup を経由せず即カウントダウンへ
+      goCountdown(0);
+    } else {
+      setPhase('setup');
+    }
   };
   const goCountdown = (resumePos: number): void => {
     if (settings.metronome.enabled) {

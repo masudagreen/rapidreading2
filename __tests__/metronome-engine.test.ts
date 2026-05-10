@@ -97,7 +97,9 @@ describe('toggleEnabled / setBpm / stepBpm / setVolume', () => {
 
   test('stepBpm で 10 ずつ動く', () => {
     expect(stepBpm(DEFAULT_METRONOME, 1).bpm).toBe(DEFAULT_METRONOME.bpm + BPM_STEP);
-    expect(stepBpm(DEFAULT_METRONOME, -1).bpm).toBe(DEFAULT_METRONOME.bpm - BPM_STEP);
+    // 既定 60 BPM は MIN なので −1 してもクランプで MIN_BPM のまま
+    const stepped = { ...DEFAULT_METRONOME, bpm: DEFAULT_METRONOME.bpm + BPM_STEP };
+    expect(stepBpm(stepped, -1).bpm).toBe(DEFAULT_METRONOME.bpm);
   });
 
   test('setVolume', () => {

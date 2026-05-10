@@ -4,7 +4,7 @@
  * - setup → running → summary（vocabulary 連携なし、文章単独）
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { SAMPLE_TEXTS, DEFAULT_SAMPLE_ID, type SampleText } from '@/data/texts/samples';
@@ -15,6 +15,7 @@ import { chunkJapanese } from '@/modules/reading/rsvp/chunker';
 import { recordSession, type Session } from '@/modules/reading/sessions';
 import {
   DEFAULT_READING_SETTINGS,
+  getTrainingSettings,
   loadReadingSettings,
   saveReadingSettings,
   type ReadingSettings,
@@ -32,7 +33,10 @@ interface RunSummary {
 }
 
 export default function MetaGuidingScreen(): React.ReactElement {
-  const [phase, setPhase] = useState<Phase>('setup');
+  const params = useLocalSearchParams<{ direct?: string | string[] }>();
+  const direct = Array.isArray(params.direct) ? params.direct[0] : params.direct;
+  const isDirect = direct === '1';
+  const [phase, setPhase] = useState<Phase>(isDirect ? 'running' : 'setup');
   const [sampleId, setSampleId] = useState<string>(DEFAULT_SAMPLE_ID);
   const [widthLines, setWidthLines] = useState<HighlightWidthLines>(2);
   const [settings, setSettings] = useState<ReadingSettings>(DEFAULT_READING_SETTINGS);
@@ -51,12 +55,18 @@ export default function MetaGuidingScreen(): React.ReactElement {
       if (!cancelled) {
         setSettings(loaded);
         setHydrated(true);
+        if (loaded.sampleId) setSampleId(loaded.sampleId);
+        const ts = getTrainingSettings(loaded);
+        if (ts.metaWidthLines) setWidthLines(ts.metaWidthLines);
+        if (isDirect && loaded.metronome.enabled) {
+          void getDefaultAudioBackend().prime();
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [storage, isDirect]);
 
   const updateSettings = (next: ReadingSettings): void => {
     setSettings(next);
@@ -74,7 +84,11 @@ export default function MetaGuidingScreen(): React.ReactElement {
     setRunSummary(null);
     setRecorded(false);
     setSessionId(`meta-${Date.now()}`);
-    setPhase('setup');
+    if (isDirect) {
+      goRunning();
+    } else {
+      setPhase('setup');
+    }
   };
 
   const goRunning = (): void => {

@@ -1,10 +1,9 @@
 /**
- * ホーム画面の Sprint 4 追加要素（プリセットセクション + チャンク導線）の
- * 表示・操作テスト。
+ * ホーム画面のプリセット導線テスト（v1.3）。
  *
- * - 「3 分お試し」プリセットカードが表示される
- * - 「詳細」ボタンで Sheet が開く
- * - 「チャンク読み訓練を開始」ボタンが表示される
+ * - 「3 分お試し」プリセットカードが表示・タップで開始される
+ * - カードはラベル + 所要時間のみ表示（詳細文章なし）
+ * - 「チャンク読み」ボタンが個別訓練リストに表示される
  */
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
@@ -28,49 +27,35 @@ function renderHome(): void {
   );
 }
 
-describe('HomeTab — Sprint 4 プリセット導線', () => {
-  test('「3 分お試し」プリセットカードと開始ボタンが表示される', () => {
+describe('HomeTab — プリセット導線（v1.3）', () => {
+  test('「3 分お試し」プリセットカードがラベル + 所要時間のみで表示される', () => {
     renderHome();
     expect(screen.getByTestId('home-preset-card-try-3min')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-start-try-3min')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-detail-try-3min')).toBeTruthy();
-    expect(screen.getByText('おすすめプリセット')).toBeTruthy();
+    expect(screen.getByTestId('home-preset-duration-try-3min')).toBeTruthy();
+    expect(screen.getByText('プリセット')).toBeTruthy();
     expect(screen.getByText('3 分お試し')).toBeTruthy();
   });
 
-  test('「詳細」ボタンで Sheet が開きステップ一覧が見える', () => {
+  test('プリセット開始ボタンが routing を呼ぶ', () => {
+    const { router } = jest.requireMock('expo-router') as {
+      router: { push: jest.Mock };
+    };
+    router.push.mockClear();
     renderHome();
-    // 初期状態で Sheet 内のステップは見えない
-    expect(screen.queryByTestId('home-preset-sheet-step-0')).toBeNull();
-
-    fireEvent.press(screen.getByTestId('home-preset-detail-try-3min'));
-
-    expect(screen.getByTestId('home-preset-sheet')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-sheet-step-0')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-sheet-step-1')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-sheet-start')).toBeTruthy();
-    expect(screen.getByTestId('home-preset-sheet-cancel')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('home-preset-start-try-3min'));
+    expect(router.push).toHaveBeenCalledWith('/training/preset/try-3min');
   });
 
-  test('Sheet のキャンセルで Sheet が閉じる', () => {
-    renderHome();
-    fireEvent.press(screen.getByTestId('home-preset-detail-try-3min'));
-    expect(screen.getByTestId('home-preset-sheet-step-0')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('home-preset-sheet-cancel'));
-    expect(screen.queryByTestId('home-preset-sheet-step-0')).toBeNull();
-  });
-
-  test('「チャンク読み訓練を開始」ボタンが表示される（Sprint 7：個別訓練グループを展開）', () => {
+  test('「チャンク読み」ボタンが個別訓練リストに表示される（折りたたみ展開後）', () => {
     renderHome();
     fireEvent.press(screen.getByTestId('home-individual-toggle'));
     expect(screen.getByTestId('home-start-chunk')).toBeTruthy();
-    expect(screen.getByText('チャンク読み訓練を試す')).toBeTruthy();
+    expect(screen.getByText('チャンク読み訓練')).toBeTruthy();
   });
 
-  test('既存の RSVP / Hello World 表示は維持される（リグレッションなし）', () => {
+  test('RSVP 個別訓練ボタンも表示される（リグレッションなし）', () => {
     renderHome();
     fireEvent.press(screen.getByTestId('home-individual-toggle'));
     expect(screen.getByTestId('home-start-rsvp')).toBeTruthy();
-    expect(screen.getByTestId('hello-world')).toBeTruthy();
   });
 });

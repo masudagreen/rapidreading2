@@ -56,7 +56,7 @@ describe('EyeTraceRunnerView', () => {
 
   const opts = { includeHiddenElements: true } as const;
 
-  test('主要要素が描画される（パターン名・進捗・×・ターゲット）', () => {
+  test('主要要素が描画される（× / 残り秒数 / Sound ラベル / ターゲット）', () => {
     renderWith(
       <EyeTraceRunnerView
         totalLaps={1}
@@ -68,15 +68,15 @@ describe('EyeTraceRunnerView', () => {
     );
     expect(screen.getByTestId('trace-runner-root')).toBeTruthy();
     expect(screen.getByTestId('trace-runner-close')).toBeTruthy();
-    expect(screen.getByTestId('trace-runner-pattern-name')).toBeTruthy();
     expect(screen.getByTestId('trace-runner-progress')).toBeTruthy();
-    expect(screen.getByTestId('trace-runner-encountered-count')).toBeTruthy();
+    expect(screen.getByTestId('trace-runner-sound-label')).toBeTruthy();
+    expect(screen.getByTestId('trace-runner-progress-bar', opts)).toBeTruthy();
     const target = screen.getByTestId('trace-runner-target', opts);
     expect(target).toBeTruthy();
     expect(target.props.children).toBe('abandon');
   });
 
-  test('初期パターン名は「上下」', () => {
+  test('v1.3：パターン名は表示しない（軌道名削除）', () => {
     renderWith(
       <EyeTraceRunnerView
         totalLaps={1}
@@ -86,11 +86,10 @@ describe('EyeTraceRunnerView', () => {
         onCompleted={() => {}}
       />,
     );
-    const name = screen.getByTestId('trace-runner-pattern-name');
-    expect(name.props.children).toBe('上下');
+    expect(screen.queryByTestId('trace-runner-pattern-name', opts)).toBeNull();
   });
 
-  test('進捗テキストに「1/1 周」「パターン 1/7」が含まれる', () => {
+  test('進捗テキストは残り秒数の数字のみ', () => {
     renderWith(
       <EyeTraceRunnerView
         totalLaps={1}
@@ -101,12 +100,27 @@ describe('EyeTraceRunnerView', () => {
       />,
     );
     const progress = screen.getByTestId('trace-runner-progress');
-    // children は配列で混在するので flatten
-    const text = JSON.stringify(progress.props.children);
-    expect(text).toContain('1');
-    expect(text).toContain('周');
-    expect(text).toContain('パターン');
-    expect(text).toContain('7');
+    // children は数値（1 lap × 7 patterns × 15s = 105 秒前後）
+    const text = String(progress.props.children);
+    // "周" "パターン" 等は含まない
+    expect(text).not.toContain('周');
+    expect(text).not.toContain('パターン');
+    // 数字のみ
+    expect(text).toMatch(/^\d+$/);
+  });
+
+  test('Sound ラベルは BPM を含まない', () => {
+    renderWith(
+      <EyeTraceRunnerView
+        totalLaps={1}
+        words={[makeWord('a')]}
+        metronome={{ ...DEFAULT_METRONOME, enabled: true, bpm: 60 }}
+        onAbort={() => {}}
+        onCompleted={() => {}}
+      />,
+    );
+    const label = screen.getByTestId('trace-runner-sound-label');
+    expect(String(label.props.children)).toBe('Sound ON');
   });
 
   test('× ボタンを押すと終了オーバーレイが表示され onCompleted は遅延', () => {

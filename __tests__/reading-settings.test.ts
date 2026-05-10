@@ -44,6 +44,7 @@ describe('loadReadingSettings / saveReadingSettings', () => {
       metronome: { enabled: true, bpm: 180, volume: 'L' as const },
       reviewAutoDismiss: true,
       readingPositions: { botchan: 120 },
+      training: DEFAULT_READING_SETTINGS.training,
     };
     await saveReadingSettings(storage, value);
     const reloaded = await loadReadingSettings(storage);

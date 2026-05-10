@@ -1,16 +1,11 @@
 /**
- * 速読設定（CPM / フォントサイズ / メトロノーム）の永続化。
+ * 速読設定（CPM / フォントサイズ / メトロノーム / サンプル文 / 訓練固有設定）の永続化。
  *
- * 仕様書 11 章 Settings の一部：
- *   cpm: number
- *   fontSize: 'S' | 'M' | 'L'
- *   metronome: { enabled, bpm, volume }
+ * v1.3：
+ *   - sampleId を共通設定として追加（設定画面で選び、各訓練で共有）
+ *   - training セクション：チャンクサイズ・眼筋パターン/セット数・視点追従設定・タキスト設定など
  *
- * StorageAdapter 経由で読み書き。理論上は vocabulary 同様にモジュール化できるが、
- * Sprint 3 では「アプリ層が直接呼ぶシンプルなヘルパー」として書く。
- *
- * フレームワーク非依存（react-native / DOM API に依存しない）ので reading モジュールの
- * 純粋性を保つ。
+ * StorageAdapter 経由で読み書き。フレームワーク非依存。
  */
 
 import {
@@ -23,42 +18,80 @@ import type { StorageAdapter } from '@/modules/vocabulary/types';
 
 export type FontSize = 'S' | 'M' | 'L';
 
-/**
- * 作品ごとの読了位置マップ（v1.1 新規、仕様書 機能 1 / 機能 2 / 6 章）。
- *
- * - キーは `SampleText.id`
- * - 値は文字位置（0 ベース、現在表示中のチャンク先頭の文字インデックス）
- * - 機能 1（RSVP）と機能 2（チャンク読み）で同じキー空間を共有する
- * - 完走時は該当キーを削除（または 0 設定）。一覧から消えれば「未読」扱い
- *
- * 例：`{ "rashomon": 1234, "merosu": 0 }` → 羅生門は 1234 文字目、メロスは未読
- */
+/** 作品ごとの読了位置マップ。 */
 export type ReadingPositions = Record<string, number>;
+
+/**
+ * 訓練固有の設定（v1.3）。設定画面の最下部に各訓練のセクションが並ぶ。
+ *
+ * すべて optional。未設定なら各訓練のデフォルトを使う。
+ */
+export interface TrainingMethodSettings {
+  /** チャンク読み：1 チャンクの文節数（2〜5）。 */
+  chunkSize?: 2 | 3 | 4 | 5;
+  /** 眼筋トレ：パターン。 */
+  eyePattern?: 'vertical' | 'horizontal' | 'diagonal' | 'circular';
+  /** 眼筋トレ：セット数（30 秒/セット）。 */
+  eyeSets?: number;
+  /** 眼筋トレ：ターゲット種別（mark/word/idiom）。 */
+  eyeTargetMode?: 'mark' | 'word' | 'idiom';
+  /** 視点追従：周回数（1〜3）。 */
+  traceLaps?: 1 | 2 | 3;
+  /** 視点追従：ターゲット種別。 */
+  traceTargetMode?: 'mark' | 'word' | 'idiom';
+  /** 視点追従：速度倍率（1〜4）。 */
+  traceSpeedScale?: number;
+  /** タキスト：表示時間（ms）。 */
+  tachistFlashMs?: 100 | 200 | 300 | 500;
+  /** タキスト：出題回数。 */
+  tachistRounds?: number;
+  /** タキスト：'en' / 'ja'。 */
+  tachistMode?: 'en' | 'ja';
+  /** メタガイディング：ハイライト幅（行数）。 */
+  metaWidthLines?: 1 | 2 | 3;
+  /** 視幅拡大：視幅レベル。 */
+  peripheralSpan?: 2 | 3 | 4 | 5;
+  /** Z 字読み：固定点数。 */
+  zPinCount?: 2 | 3;
+}
 
 export interface ReadingSettings {
   cpm: number;
   fontSize: FontSize;
   metronome: MetronomeSettings;
-  /**
-   * 仕様書 機能 11：レビュー画面の自動消去（10 秒操作なしで自動スキップ）。
-   * デフォルト OFF（仕様書既定）。
-   */
   reviewAutoDismiss: boolean;
-  /**
-   * v1.1 新規。作品ごとの読了位置（仕様書 6 章「読了位置の永続化」）。
-   * v1.0 形式の保存済み JSON には無いため、ロード時に `{}` 初期化（後方互換）。
-   */
   readingPositions: ReadingPositions;
+  /** v1.3：共通サンプル文 ID。各速読訓練で共有。 */
+  sampleId?: string;
+  /** v1.3：訓練固有の設定。 */
+  training?: TrainingMethodSettings;
 }
 
 export const READING_SETTINGS_KEY = 'rapidreading2:reading:settings';
 
+export const DEFAULT_TRAINING_SETTINGS: TrainingMethodSettings = {
+  chunkSize: 3,
+  eyePattern: 'vertical' as const,
+  eyeSets: 1,
+  eyeTargetMode: 'mark',
+  traceLaps: 1,
+  traceTargetMode: 'mark',
+  traceSpeedScale: 2,
+  tachistFlashMs: 200,
+  tachistRounds: 10,
+  tachistMode: 'ja',
+  metaWidthLines: 2,
+  peripheralSpan: 3,
+  zPinCount: 3,
+};
+
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
-  cpm: 300,
+  cpm: 600,
   fontSize: 'M',
   metronome: { ...DEFAULT_METRONOME },
   reviewAutoDismiss: false,
   readingPositions: {},
+  training: { ...DEFAULT_TRAINING_SETTINGS },
 };
 
 /** CPM の正規化：150〜900、50 刻み。 */
@@ -86,6 +119,8 @@ interface RawSettings {
   };
   reviewAutoDismiss?: unknown;
   readingPositions?: unknown;
+  sampleId?: unknown;
+  training?: unknown;
 }
 
 function parseReadingPositions(value: unknown): ReadingPositions {
@@ -99,8 +134,89 @@ function parseReadingPositions(value: unknown): ReadingPositions {
   return out;
 }
 
+function parseTraining(value: unknown): TrainingMethodSettings {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_TRAINING_SETTINGS };
+  const v = value as Record<string, unknown>;
+  const out: TrainingMethodSettings = { ...DEFAULT_TRAINING_SETTINGS };
+  // 数値・列挙のホワイトリスト検証のみ。詳細な範囲チェックは呼び出し側で。
+  if (
+    v.chunkSize === 2 ||
+    v.chunkSize === 3 ||
+    v.chunkSize === 4 ||
+    v.chunkSize === 5
+  ) {
+    out.chunkSize = v.chunkSize;
+  }
+  if (
+    v.eyePattern === 'vertical' ||
+    v.eyePattern === 'horizontal' ||
+    v.eyePattern === 'diagonal' ||
+    v.eyePattern === 'circular'
+  ) {
+    out.eyePattern = v.eyePattern;
+  }
+  if (typeof v.eyeSets === 'number' && Number.isFinite(v.eyeSets)) {
+    out.eyeSets = Math.min(10, Math.max(1, Math.floor(v.eyeSets)));
+  }
+  if (
+    v.eyeTargetMode === 'mark' ||
+    v.eyeTargetMode === 'word' ||
+    v.eyeTargetMode === 'idiom'
+  ) {
+    out.eyeTargetMode = v.eyeTargetMode;
+  }
+  if (v.traceLaps === 1 || v.traceLaps === 2 || v.traceLaps === 3) {
+    out.traceLaps = v.traceLaps;
+  }
+  if (
+    v.traceTargetMode === 'mark' ||
+    v.traceTargetMode === 'word' ||
+    v.traceTargetMode === 'idiom'
+  ) {
+    out.traceTargetMode = v.traceTargetMode;
+  }
+  if (typeof v.traceSpeedScale === 'number' && Number.isFinite(v.traceSpeedScale)) {
+    out.traceSpeedScale = Math.min(4, Math.max(1, v.traceSpeedScale));
+  }
+  if (
+    v.tachistFlashMs === 100 ||
+    v.tachistFlashMs === 200 ||
+    v.tachistFlashMs === 300 ||
+    v.tachistFlashMs === 500
+  ) {
+    out.tachistFlashMs = v.tachistFlashMs;
+  }
+  if (typeof v.tachistRounds === 'number' && Number.isFinite(v.tachistRounds)) {
+    out.tachistRounds = Math.min(30, Math.max(5, Math.floor(v.tachistRounds)));
+  }
+  if (v.tachistMode === 'en' || v.tachistMode === 'ja') {
+    out.tachistMode = v.tachistMode;
+  }
+  if (v.metaWidthLines === 1 || v.metaWidthLines === 2 || v.metaWidthLines === 3) {
+    out.metaWidthLines = v.metaWidthLines;
+  }
+  if (
+    v.peripheralSpan === 2 ||
+    v.peripheralSpan === 3 ||
+    v.peripheralSpan === 4 ||
+    v.peripheralSpan === 5
+  ) {
+    out.peripheralSpan = v.peripheralSpan;
+  }
+  if (v.zPinCount === 2 || v.zPinCount === 3) {
+    out.zPinCount = v.zPinCount;
+  }
+  return out;
+}
+
 function parseSettings(raw: string | null): ReadingSettings {
-  if (!raw) return { ...DEFAULT_READING_SETTINGS, readingPositions: {} };
+  if (!raw) {
+    return {
+      ...DEFAULT_READING_SETTINGS,
+      readingPositions: {},
+      training: { ...DEFAULT_TRAINING_SETTINGS },
+    };
+  }
   try {
     const parsed = JSON.parse(raw) as RawSettings;
     const cpm =
@@ -118,11 +234,27 @@ function parseSettings(raw: string | null): ReadingSettings {
       typeof parsed.reviewAutoDismiss === 'boolean'
         ? parsed.reviewAutoDismiss
         : DEFAULT_READING_SETTINGS.reviewAutoDismiss;
-    // v1.1: readingPositions（v1.0 形式に無ければ {} 補完）
     const readingPositions = parseReadingPositions(parsed.readingPositions);
-    return { cpm, fontSize, metronome, reviewAutoDismiss, readingPositions };
+    const sampleId =
+      typeof parsed.sampleId === 'string' && parsed.sampleId.length > 0
+        ? parsed.sampleId
+        : undefined;
+    const training = parseTraining(parsed.training);
+    return {
+      cpm,
+      fontSize,
+      metronome,
+      reviewAutoDismiss,
+      readingPositions,
+      ...(sampleId ? { sampleId } : {}),
+      training,
+    };
   } catch {
-    return { ...DEFAULT_READING_SETTINGS, readingPositions: {} };
+    return {
+      ...DEFAULT_READING_SETTINGS,
+      readingPositions: {},
+      training: { ...DEFAULT_TRAINING_SETTINGS },
+    };
   }
 }
 
@@ -144,20 +276,14 @@ export async function saveReadingSettings(
   try {
     await storage.setItem(READING_SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // 保存失敗は致命的ではないため握り潰す（次回起動でデフォルトに戻るのみ）
+    // 保存失敗は致命的ではないため握り潰す
   }
 }
 
 // ------------------------------------------------------------
-// readingPositions ヘルパー（v1.1、機能 1 / 機能 2）
+// readingPositions ヘルパー
 // ------------------------------------------------------------
 
-/**
- * 当該作品の読了位置を更新した新 settings を返す（純関数）。
- *
- * - position が 0 以下 → キーを削除（未読扱い）
- * - position が完走しきった場合は呼び出し側で `clearReadingPosition` を使う
- */
 export function setReadingPosition(
   settings: ReadingSettings,
   textId: string,
@@ -173,7 +299,6 @@ export function setReadingPosition(
   return { ...settings, readingPositions: next };
 }
 
-/** 当該作品の読了位置を削除（完走時 / 個別リセット時に呼ぶ）。 */
 export function clearReadingPosition(
   settings: ReadingSettings,
   textId: string,
@@ -184,17 +309,33 @@ export function clearReadingPosition(
   return { ...settings, readingPositions: next };
 }
 
-/** 全作品の読了位置をリセット。 */
 export function clearAllReadingPositions(settings: ReadingSettings): ReadingSettings {
   if (Object.keys(settings.readingPositions).length === 0) return settings;
   return { ...settings, readingPositions: {} };
 }
 
-/** 当該作品の保存済み読了位置（無ければ 0）。 */
 export function getReadingPosition(
   settings: ReadingSettings,
   textId: string,
 ): number {
   const v = settings.readingPositions[textId];
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+/** 訓練固有設定の安全な取得（未設定はデフォルト）。 */
+export function getTrainingSettings(
+  settings: ReadingSettings,
+): TrainingMethodSettings {
+  return { ...DEFAULT_TRAINING_SETTINGS, ...(settings.training ?? {}) };
+}
+
+/** 訓練固有設定を一部更新した新 settings を返す。 */
+export function patchTrainingSettings(
+  settings: ReadingSettings,
+  patch: Partial<TrainingMethodSettings>,
+): ReadingSettings {
+  return {
+    ...settings,
+    training: { ...getTrainingSettings(settings), ...patch },
+  };
 }

@@ -12,7 +12,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { IconButton, SafeAreaContainer } from '@/components';
+import { IconButton, SafeAreaContainer, TrainingFooter } from '@/components';
 import {
   toggleEnabled,
   type MetronomeSettings,
@@ -94,14 +94,19 @@ export function TachistoscopeRunnerView(
   const itemText = currentItem(state);
   const ratio = progressRatio(state);
   const totalCount = items.length;
-  // 1-based の表示。flash 中は currentItem を表示し、blank 中は次の語の番号を表示
+  // 1-based の表示
   const displayIndex = Math.min(totalCount, state.index + 1);
+  void displayIndex; // テスト互換のため計算は残すが UI には出さない
 
   const fontSize = trainingFontSize.taki.M;
 
-  const metronomeLabel = useMemo(
-    () => (localMetronome.enabled ? `♪ ${localMetronome.bpm} BPM` : '♪ OFF'),
-    [localMetronome],
+  // 残り秒数（v1.3）：total = items × (flash + blank)
+  const blankMsEffective = blankMs ?? 800; // engine の default に合わせる
+  const totalDurationMs = items.length * (flashMs + blankMsEffective);
+  const elapsedMs = nowMs() - startedAtRef.current;
+  const remainingSec = Math.max(
+    0,
+    Math.ceil((totalDurationMs - elapsedMs) / 1000),
   );
 
   return (
@@ -164,64 +169,14 @@ export function TachistoscopeRunnerView(
         ) : null}
       </View>
 
-      {/* フッター */}
-      <View style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityValue={{ now: Math.round(ratio * 100), min: 0, max: 100 }}
-          style={[styles.progressTrack, { backgroundColor: theme.colors.border.subtle }]}
-          testID="tachist-runner-progress"
-        >
-          <View
-            style={[
-              styles.progressBar,
-              {
-                width: `${Math.round(ratio * 100)}%`,
-                backgroundColor: theme.colors.accent.primary,
-              },
-            ]}
-          />
-        </View>
-
-        <Text
-          testID="tachist-runner-meta"
-          accessibilityLabel={`${displayIndex} / ${totalCount}`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            textAlign: 'center',
-            marginTop: theme.spacing.md,
-            letterSpacing: 0.5,
-          }}
-        >
-          {displayIndex} / {totalCount}
-        </Text>
-
-        <View style={styles.metronomeRow}>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
-            accessibilityState={{ checked: localMetronome.enabled }}
-            onPress={handleToggleMetronome}
-            testID="tachist-runner-metronome-toggle"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.metronomePress}
-          >
-            <Text
-              style={{
-                color: theme.colors.training.fgDim,
-                fontSize: theme.typography.micro.size,
-                lineHeight: theme.typography.micro.lineHeight,
-                fontWeight: theme.typography.micro.weight,
-              }}
-            >
-              {metronomeLabel}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
+      {/* フッター（v1.3：共通 TrainingFooter） */}
+      <TrainingFooter
+        testID="tachist-runner-footer"
+        remainingSec={remainingSec}
+        progressRatio={ratio}
+        soundEnabled={localMetronome.enabled}
+        onToggleSound={handleToggleMetronome}
+      />
     </SafeAreaContainer>
   );
 }

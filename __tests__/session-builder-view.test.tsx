@@ -85,34 +85,12 @@ describe('SessionBuilderView — add / remove / move', () => {
     expect(screen.queryByTestId('builder-added-1', opts)).toBeNull();
   });
 
-  test('上下ボタンで並替え', () => {
+  test('v1.3：各ステップに D&D 用ドラッグハンドルが表示される', () => {
     renderView();
     fireEvent.press(screen.getByTestId('builder-add-rsvp'));
     fireEvent.press(screen.getByTestId('builder-add-chunk'));
-    // 0 番目を下に：[chunk, rsvp]
-    fireEvent.press(screen.getByTestId('builder-down-0'));
-    // 全部存在
-    expect(screen.getByTestId('builder-added-0')).toBeTruthy();
-    expect(screen.getByTestId('builder-added-1')).toBeTruthy();
-    // 1 番目を上に戻す
-    fireEvent.press(screen.getByTestId('builder-up-1'));
-    expect(screen.getByTestId('builder-added-0')).toBeTruthy();
-  });
-
-  test('先頭の上ボタンは disabled', () => {
-    renderView();
-    fireEvent.press(screen.getByTestId('builder-add-rsvp'));
-    fireEvent.press(screen.getByTestId('builder-add-chunk'));
-    const up = screen.getByTestId('builder-up-0');
-    expect(up.props.accessibilityState?.disabled).toBe(true);
-  });
-
-  test('末尾の下ボタンは disabled', () => {
-    renderView();
-    fireEvent.press(screen.getByTestId('builder-add-rsvp'));
-    fireEvent.press(screen.getByTestId('builder-add-chunk'));
-    const down = screen.getByTestId('builder-down-1');
-    expect(down.props.accessibilityState?.disabled).toBe(true);
+    expect(screen.getByTestId('builder-handle-0')).toBeTruthy();
+    expect(screen.getByTestId('builder-handle-1')).toBeTruthy();
   });
 });
 

@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button, IconButton, SafeAreaContainer } from '@/components';
+import { Button, IconButton, SafeAreaContainer, TrainingFooter } from '@/components';
 import {
   currentChunk,
   progressRatio,
@@ -133,8 +133,6 @@ export function ChunkRunnerView(props: ChunkRunnerViewProps): React.ReactElement
   const now = performance?.now?.() ?? Date.now();
   const ratio = progressRatio(state, now);
   const remainSec = Math.max(0, Math.round(remainingMs(state, now) / 1000));
-  const mm = Math.floor(remainSec / 60);
-  const ss = remainSec % 60;
 
   // チャンクは複数文節。RSVP より少しサイズダウン（折り返し前提のため）
   const baseSize = trainingFontSize.rsvp[fontSize];
@@ -199,65 +197,14 @@ export function ChunkRunnerView(props: ChunkRunnerViewProps): React.ReactElement
         </View>
       </Pressable>
 
-      {/* フッター：進捗バー + メタ + メトロノーム */}
-      <View style={[styles.footer, { paddingHorizontal: theme.spacing.xl }]}>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityValue={{ now: Math.round(ratio * 100), min: 0, max: 100 }}
-          style={[styles.progressTrack, { backgroundColor: theme.colors.border.subtle }]}
-          testID="chunk-runner-progress"
-        >
-          <View
-            style={[
-              styles.progressBar,
-              {
-                width: `${Math.round(ratio * 100)}%`,
-                backgroundColor: theme.colors.accent.primary,
-              },
-            ]}
-          />
-        </View>
-
-        <Text
-          testID="chunk-runner-meta"
-          accessibilityLabel={`${state.cpm} CPM、残り ${mm} 分 ${ss} 秒`}
-          style={{
-            color: theme.colors.training.fgDim,
-            fontSize: theme.typography.micro.size,
-            lineHeight: theme.typography.micro.lineHeight,
-            fontWeight: theme.typography.micro.weight,
-            textAlign: 'center',
-            marginTop: theme.spacing.md,
-            letterSpacing: 0.5,
-          }}
-        >
-          {state.cpm} CPM ・ 残り {String(mm).padStart(1, '0')}:{String(ss).padStart(2, '0')}
-        </Text>
-
-        <View style={styles.metronomeRow}>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel={`メトロノーム、現在 ${localMetronome.enabled ? 'ON' : 'OFF'}`}
-            accessibilityState={{ checked: localMetronome.enabled }}
-            accessibilityHint="タップで切替"
-            onPress={handleToggleMetronome}
-            testID="chunk-runner-metronome-toggle"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.metronomePress}
-          >
-            <Text
-              style={{
-                color: theme.colors.training.fgDim,
-                fontSize: theme.typography.micro.size,
-                lineHeight: theme.typography.micro.lineHeight,
-                fontWeight: theme.typography.micro.weight,
-              }}
-            >
-              {localMetronome.enabled ? `♪ ${localMetronome.bpm} BPM` : '♪ OFF'}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
+      {/* フッター（v1.3：共通 TrainingFooter） */}
+      <TrainingFooter
+        testID="chunk-runner-footer"
+        remainingSec={remainSec}
+        progressRatio={ratio}
+        soundEnabled={localMetronome.enabled}
+        onToggleSound={handleToggleMetronome}
+      />
 
       {/* 一時停止オーバーレイ */}
       {state.paused ? (

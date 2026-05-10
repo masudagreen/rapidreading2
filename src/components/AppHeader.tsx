@@ -21,11 +21,20 @@ export interface AppHeaderProps {
   rightSlot?: React.ReactNode;
   /** タイトルレベル（既定: h2）。screens.md でホームを h1 にする等の上書き用。 */
   titleVariant?: 'h1' | 'h2';
+  /** タイトルの水平揃え（既定: 'left'）。'center' でヘッダー中央に寄せる。 */
+  titleAlign?: 'left' | 'center';
   testID?: string;
 }
 
 export function AppHeader(props: AppHeaderProps): React.ReactElement {
-  const { title, onBack, rightSlot, titleVariant = 'h2', testID } = props;
+  const {
+    title,
+    onBack,
+    rightSlot,
+    titleVariant = 'h2',
+    titleAlign = 'left',
+    testID,
+  } = props;
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -60,7 +69,12 @@ export function AppHeader(props: AppHeaderProps): React.ReactElement {
             </IconButton>
           ) : null}
         </View>
-        <View style={styles.titleWrap}>
+        <View
+          style={[
+            styles.titleWrap,
+            { alignItems: titleAlign === 'center' ? 'center' : 'flex-start' },
+          ]}
+        >
           <Text
             accessibilityRole="header"
             numberOfLines={1}
@@ -69,6 +83,7 @@ export function AppHeader(props: AppHeaderProps): React.ReactElement {
               fontSize: typeToken.size,
               lineHeight: typeToken.lineHeight,
               fontWeight: typeToken.weight,
+              textAlign: titleAlign === 'center' ? 'center' : 'left',
             }}
           >
             {title}
@@ -102,7 +117,6 @@ const styles = StyleSheet.create({
   },
   titleWrap: {
     flex: 1,
-    alignItems: 'flex-start',
     paddingHorizontal: 8,
   },
 });

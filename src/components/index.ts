@@ -18,6 +18,9 @@ export type { ButtonProps, ButtonVariant, ButtonSize } from './Button';
 export { Card } from './Card';
 export type { CardProps } from './Card';
 
+export { ConfirmDialog } from './ConfirmDialog';
+export type { ConfirmDialogProps } from './ConfirmDialog';
+
 export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';
 
@@ -33,11 +36,20 @@ export type { SafeAreaContainerProps } from './SafeAreaContainer';
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentedControlProps, SegmentedOption } from './SegmentedControl';
 
+export { Slider } from './Slider';
+export type { SliderProps } from './Slider';
+
+export { SortableList } from './SortableList';
+export type { SortableListProps } from './SortableList';
+
 export { Stepper } from './Stepper';
 export type { StepperProps } from './Stepper';
 
 export { ToggleSwitch } from './ToggleSwitch';
 export type { ToggleSwitchProps } from './ToggleSwitch';
+
+export { TrainingFooter } from './TrainingFooter';
+export type { TrainingFooterProps } from './TrainingFooter';
 
 // v1.1 (Sprint 9) 新規コンポーネント
 export { TargetModeSelector } from './TargetModeSelector';

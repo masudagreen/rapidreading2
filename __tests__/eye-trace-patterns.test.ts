@@ -104,20 +104,20 @@ describe('pointAt: horizontal（左右）', () => {
   });
 });
 
-describe('pointAt: zigzag（4 角ジグザグ順）', () => {
-  it('t=0 で右上 (1, -1)', () => {
+describe('pointAt: zigzag（4 角ジグザグ順 v1.3：左上→右下→右上→左下→左上）', () => {
+  it('t=0 で左上 (-1, -1)', () => {
     const p = pointAt('zigzag', 0, -1);
-    expect(p.x).toBe(1);
+    expect(p.x).toBe(-1);
     expect(p.y).toBe(-1);
     expect(p.milestone).toBe(true);
   });
 
-  it('1000ms で次の角（左下）に到達 = milestone', () => {
+  it('1000ms で次の角（右下）に到達 = milestone', () => {
     const p = pointAt('zigzag', 1000, 980);
     expect(p.milestone).toBe(true);
   });
 
-  it('500ms（leg 中央）で右上と左下の中点', () => {
+  it('500ms（leg 中央）で左上と右下の中点（中央）', () => {
     const p = pointAt('zigzag', 500, 480);
     expect(p.x).toBeCloseTo(0, 5);
     expect(p.y).toBeCloseTo(0, 5);
@@ -134,11 +134,47 @@ describe('pointAt: zigzag（4 角ジグザグ順）', () => {
   });
 });
 
-describe('pointAt: zigzagReverse', () => {
+describe('pointAt: zigzagReverse（v1.3：左上→左下→右上→右下→左上）', () => {
   it('t=0 で左上 (-1, -1)', () => {
     const p = pointAt('zigzagReverse', 0, -1);
     expect(p.x).toBe(-1);
     expect(p.y).toBe(-1);
+  });
+
+  it('1000ms で次の角（左下）に到達 = milestone', () => {
+    const p = pointAt('zigzagReverse', 1000, 980);
+    expect(p.x).toBeCloseTo(-1, 5);
+    expect(p.y).toBeCloseTo(1, 5);
+    expect(p.milestone).toBe(true);
+  });
+});
+
+describe('pointAt: field 指定（方向に依らず物理速度一定）', () => {
+  it('field を渡すと vertical の片道時間は height / 600 sec に近づく', () => {
+    // 480pt height → 800ms（既定と同じ）
+    const p1 = pointAt('vertical', 800, 780, 1, { width: 480, height: 480 });
+    expect(p1.y).toBeCloseTo(1, 5);
+    expect(p1.milestone).toBe(true);
+  });
+
+  it('field height=900 で vertical 片道は 1500ms（=900/600 秒）になる', () => {
+    // 1500ms 直前は y < +1、1500ms ぴったりで milestone
+    const before = pointAt('vertical', 1499, 1480, 1, { width: 480, height: 900 });
+    expect(before.y).toBeLessThan(1);
+    const at = pointAt('vertical', 1500, 1499, 1, { width: 480, height: 900 });
+    expect(at.milestone).toBe(true);
+  });
+
+  it('field width / height が違っても、horizontal と vertical の片道は physical 速度が同等', () => {
+    // 速度 (norm/sec) × halfDist (pt) = 物理速度 pt/sec が一致するか確認
+    const w = 360;
+    const h = 720;
+    // horizontal が x=0→中央を通る時刻（leg 半分） = (360/600)/2 = 0.3 sec = 300ms
+    const horizMid = pointAt('horizontal', 300, 280, 1, { width: w, height: h });
+    expect(horizMid.x).toBeCloseTo(0, 1);
+    // vertical が y=0 を通る時刻 = (720/600)/2 = 0.6 sec = 600ms
+    const vertMid = pointAt('vertical', 600, 580, 1, { width: w, height: h });
+    expect(vertMid.y).toBeCloseTo(0, 1);
   });
 });
 
